@@ -135,15 +135,6 @@ export default function ProductsPage() {
     void loadInventoryOptions();
   }, [businessId, loadProducts, loadInventoryOptions]);
 
-  useEffect(() => {
-    const visible = new Set(filteredProducts.map((p) => p.id));
-    setSelectedProductIds((prev) => {
-      const next = new Set<string>();
-      for (const id of prev) if (visible.has(id)) next.add(id);
-      return next;
-    });
-  }, [filteredProducts]);
-
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return products;
@@ -154,6 +145,15 @@ export default function ProductsPage() {
       return inName || inCategory || inVariant;
     });
   }, [products, searchQuery]);
+
+  useEffect(() => {
+    const visible = new Set(filteredProducts.map((p) => p.id));
+    setSelectedProductIds((prev) => {
+      const next = new Set<string>();
+      for (const id of prev) if (visible.has(id)) next.add(id);
+      return next;
+    });
+  }, [filteredProducts]);
 
   function resetForm() {
     setEditingId(null);
