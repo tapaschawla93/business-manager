@@ -41,6 +41,7 @@ import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { CustomerListRow, CustomerOrderHistoryRow } from '@/lib/types/customer';
 import {
+  customerMatchesQuery,
   customerPhoneDedupeKey,
   fetchCustomerOrderHistory,
   fetchCustomersList,
@@ -57,6 +58,7 @@ export default function CustomersPage() {
   const [rows, setRows] = useState<CustomerListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [eventFilter, setEventFilter] = useState('');
   const [repeatOnly, setRepeatOnly] = useState(false);
   const [selected, setSelected] = useState<CustomerListRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -86,14 +88,22 @@ export default function CustomersPage() {
     void load();
   }, [session.kind, load]);
 
+  const eventOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      for (const label of r.eventLabels ?? []) set.add(label);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const nameMatch = q === '' || r.name.toLowerCase().includes(q);
+      const textMatch = customerMatchesQuery(r, search);
+      const eventMatch = !eventFilter || (r.eventLabels ?? []).includes(eventFilter);
       const repeatMatch = !repeatOnly || r.orderCount >= 2;
-      return nameMatch && repeatMatch;
+      return textMatch && eventMatch && repeatMatch;
     });
-  }, [rows, search, repeatOnly]);
+  }, [rows, search, eventFilter, repeatOnly]);
 
   useEffect(() => {
     const visible = new Set(filtered.map((r) => r.customerId).filter((id): id is string => !!id));
@@ -340,6 +350,19 @@ export default function CustomersPage() {
         <CardContent className="space-y-4 p-4 md:p-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <CustomersSearchBar value={search} onChange={setSearch} />
+            <select
+              aria-label="Filter by event"
+              className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-sm md:h-11 md:w-56 md:text-base"
+              value={eventFilter}
+              onChange={(e) => setEventFilter(e.target.value)}
+            >
+              <option value="">All events</option>
+              {eventOptions.map((label) => (
+                <option key={label} value={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
             <RepeatCustomerToggle checked={repeatOnly} onChange={setRepeatOnly} />
           </div>
           {loading ? (
