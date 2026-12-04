@@ -1,5 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { SALE_TAG_COLUMNS, type SaleTag } from '@/lib/types/saleTag';
+
+function mapTag(row: SaleTag): SaleTag {
+  return {
+    ...row,
+    is_event: Boolean(row.is_event),
+    event_date: row.event_date ?? null,
+    venue: row.venue ?? null,
+    notes: row.notes ?? null,
+  };
+}
 
 export async function fetchSaleTags(supabase: SupabaseClient): Promise<{
   data: SaleTag[] | null;
@@ -7,11 +17,11 @@ export async function fetchSaleTags(supabase: SupabaseClient): Promise<{
 }> {
   const { data, error } = await supabase
     .from('sale_tags')
-    .select('id, business_id, label, deleted_at, created_at, updated_at')
+    .select(SALE_TAG_COLUMNS)
     .is('deleted_at', null)
     .order('label', { ascending: true });
   if (error) return { data: null, error: new Error(error.message) };
-  return { data: (data as SaleTag[]) ?? [], error: null };
+  return { data: ((data ?? []) as SaleTag[]).map(mapTag), error: null };
 }
 
 /** `businesses.default_sale_tag_id` for the signed-in tenant. */
@@ -43,10 +53,75 @@ export async function createSaleTag(
   const { data, error } = await supabase
     .from('sale_tags')
     .insert({ business_id: businessId, label: trimmed })
-    .select('id, business_id, label, deleted_at, created_at, updated_at')
+    .select(SALE_TAG_COLUMNS)
     .single();
   if (error) return { data: null, error: new Error(error.message) };
-  return { data: data as SaleTag, error: null };
+  return { data: mapTag(data as SaleTag), error: null };
+}
+
+/**
+ * Event name is the sale_tags label. Reuses a tag when the name matches (case-insensitive)
+ * and never changes businesses.default_sale_tag_id.
+ */
+export async function findOrCreateEventTag(
+  supabase: SupabaseClient,
+  businessId: string,
+  input: { name: string; eventDate?: string | null; venue?: string | null; notes?: string | null },
+): Promise<{ data: SaleTag | null; error: Error | null; reused: boolean }> {
+  const label = input.name.trim();
+  if (!label) return { data: null, error: new Error('Event name is required'), reused: false };
+
+  const { data: tags, error: listErr } = await fetchSaleTags(supabase);
+  if (listErr) return { data: null, error: listErr, reused: false };
+  const existing = (tags ?? []).find((t) => t.label.trim().toLowerCase() === label.toLowerCase());
+  const patch = {
+    is_event: true,
+    event_date: input.eventDate?.trim() ? input.eventDate.trim() : null,
+    venue: input.venue?.trim() ? input.venue.trim() : null,
+    notes: input.notes?.trim() ? input.notes.trim() : null,
+  };
+
+  if (existing) {
+    const { data, error } = await supabase
+      .from('sale_tags')
+      .update({
+        is_event: true,
+        event_date: patch.event_date ?? existing.event_date,
+        venue: patch.venue ?? existing.venue,
+        notes: patch.notes ?? existing.notes,
+      })
+      .eq('id', existing.id)
+      .select(SALE_TAG_COLUMNS)
+      .single();
+    if (error) return { data: null, error: new Error(error.message), reused: true };
+    return { data: mapTag(data as SaleTag), error: null, reused: true };
+  }
+
+  const { data, error } = await supabase
+    .from('sale_tags')
+    .insert({ business_id: businessId, label, ...patch })
+    .select(SALE_TAG_COLUMNS)
+    .single();
+  if (error) return { data: null, error: new Error(error.message), reused: false };
+  return { data: mapTag(data as SaleTag), error: null, reused: false };
+}
+
+export async function updateSaleTagEvent(
+  supabase: SupabaseClient,
+  tagId: string,
+  patch: { is_event: boolean; event_date?: string | null; venue?: string | null; notes?: string | null },
+): Promise<{ error: Error | null }> {
+  const { error } = await supabase
+    .from('sale_tags')
+    .update({
+      is_event: patch.is_event,
+      event_date: patch.event_date ?? null,
+      venue: patch.venue?.trim() ? patch.venue.trim() : null,
+      notes: patch.notes?.trim() ? patch.notes.trim() : null,
+    })
+    .eq('id', tagId);
+  if (error) return { error: new Error(error.message) };
+  return { error: null };
 }
 
 export async function updateBusinessDefaultSaleTag(

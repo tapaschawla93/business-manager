@@ -109,6 +109,9 @@ export function SaleTagPicker({
                       }}
                     >
                       <span className="font-medium">{t.label}</span>
+                      {t.is_event ? (
+                        <span className="ml-2 text-[10px] uppercase tracking-wide text-muted-foreground">Event</span>
+                      ) : null}
                       {showDefaultHint && defaultTagId === t.id ? (
                         <span className="ml-2 text-[10px] text-muted-foreground">default</span>
                       ) : null}
