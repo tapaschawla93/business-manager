@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { withTimeout } from '@/lib/withTimeout';
@@ -17,7 +17,8 @@ import {
   type MonthlyPerformanceRow,
   type TopProductsPayload,
 } from '@/lib/queries/dashboard';
-import { fetchSaleTags } from '@/lib/queries/saleTags';
+import { sortTagsForMenus } from '@/lib/events/sortEvents';
+import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { PageHeader } from '@/components/PageHeader';
@@ -81,6 +82,7 @@ export default function HomePage() {
   const [monthlyPerformance, setMonthlyPerformance] = useState<MonthlyPerformanceRow[] | null>(null);
   const [dashboardSaleTagId, setDashboardSaleTagId] = useState<DashboardTagFilter>(null);
   const [dashboardTags, setDashboardTags] = useState<SaleTag[]>([]);
+  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
 
   const loadDashboardGenRef = useRef(0);
   const restoreUploadRef = useRef<HTMLInputElement>(null);
@@ -96,13 +98,18 @@ export default function HomePage() {
     let cancelled = false;
     void (async () => {
       const supabase = getSupabaseClient();
-      const { data, error: tErr } = await fetchSaleTags(supabase);
+      const [{ data, error: tErr }, defRes] = await Promise.all([
+        fetchSaleTags(supabase),
+        fetchDefaultSaleTagId(supabase),
+      ]);
       if (cancelled) return;
       if (tErr) {
         toast.error(tErr.message);
         setDashboardTags([]);
         return;
       }
+      if (defRes.error) toast.error(defRes.error.message);
+      setDefaultSaleTagId(defRes.data);
       setDashboardTags(data ?? []);
     })();
     return () => {
@@ -187,6 +194,10 @@ export default function HomePage() {
       ? `${((kpis.gross_profit / kpis.total_revenue) * 100).toFixed(1)}%`
       : '0.0%';
 
+  const scopeTags = useMemo(
+    () => sortTagsForMenus(dashboardTags, defaultSaleTagId),
+    [dashboardTags, defaultSaleTagId],
+  );
   const dashboardTagScoped = dashboardSaleTagId !== null;
   const dashboardEventScoped = dashboardTags.some((t) => t.id === dashboardSaleTagId && t.is_event);
 
@@ -299,9 +310,10 @@ export default function HomePage() {
               disabled={loadingDashboard}
             >
               <option value="">All tags</option>
-              {dashboardTags.map((t) => (
+              {scopeTags.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
+                  {t.id === defaultSaleTagId ? ' (default)' : ''}
                 </option>
               ))}
             </select>

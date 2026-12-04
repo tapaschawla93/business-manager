@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareEntriesNewestFirst, compareEventsNewestFirst } from '@/lib/events/sortEvents';
+import { compareEntriesNewestFirst, compareEventsNewestFirst, sortTagsForMenus } from '@/lib/events/sortEvents';
 
 describe('compareEventsNewestFirst', () => {
   it('orders by event_date descending, then created_at, and uses created_at when event_date is missing', () => {
@@ -16,6 +16,28 @@ describe('compareEventsNewestFirst', () => {
       'no date, newer created',
       'older dated',
     ]);
+  });
+});
+
+describe('sortTagsForMenus', () => {
+  const tags = [
+    { id: 'e', label: 'Wedding', event_date: '2026-12-01', created_at: '2026-01-01T00:00:00Z' },
+    { id: 'g', label: 'General', event_date: null, created_at: '2020-01-01T00:00:00Z' },
+    { id: 'o', label: 'Older fair', event_date: '2024-01-01', created_at: '2024-01-01T00:00:00Z' },
+    { id: 'd', label: 'Stall', event_date: null, created_at: '2026-06-01T00:00:00Z' },
+  ];
+
+  it('pins General first, then the business default when that is a different tag, then newest-first', () => {
+    expect(sortTagsForMenus(tags, 'g').map((t) => t.id)).toEqual(['g', 'e', 'd', 'o']);
+    expect(sortTagsForMenus(tags, 'd').map((t) => t.id)).toEqual(['g', 'd', 'e', 'o']);
+  });
+
+  it('treats a differently capitalized General label as the pinned tag', () => {
+    const rows = [
+      { id: 'a', label: 'Alpha', event_date: '2026-08-01', created_at: '2026-08-01T00:00:00Z' },
+      { id: 'g', label: ' general ', event_date: null, created_at: '2020-01-01T00:00:00Z' },
+    ];
+    expect(sortTagsForMenus(rows, null).map((t) => t.id)).toEqual(['g', 'a']);
   });
 });
 

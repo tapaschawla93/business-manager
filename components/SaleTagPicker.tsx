@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronsUpDown, Plus } from 'lucide-react';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { sortTagsForMenus } from '@/lib/events/sortEvents';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -53,7 +54,11 @@ export function SaleTagPicker({
   const [newLabel, setNewLabel] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const selected = tags.find((t) => t.id === value);
+  const orderedTags = useMemo(
+    () => sortTagsForMenus(tags, defaultTagId),
+    [tags, defaultTagId],
+  );
+  const selected = orderedTags.find((t) => t.id === value) ?? tags.find((t) => t.id === value);
   const triggerLabel = selected?.label ?? (value ? 'Tag…' : 'Select tag…');
 
   async function submitNewTag() {
@@ -99,7 +104,7 @@ export function SaleTagPicker({
               <CommandList>
                 <CommandEmpty>No tag found</CommandEmpty>
                 <CommandGroup>
-                  {tags.map((t) => (
+                  {orderedTags.map((t) => (
                     <CommandItem
                       key={t.id}
                       value={`${t.label} ${t.id}`}

@@ -66,10 +66,8 @@ An **event** tag scope uses expenses whose `expense_tag_id` is that event, and d
 
 `lib/events/sortEvents.ts`:
 
-- Events: `event_date` when it is set, otherwise `created_at`, descending. The same `event_date` breaks the tie on `created_at` descending.
-- Entries (items sold and costs): the row’s own date, otherwise the event date, then `created_at`, descending.
-
-The Events list and the customer event dropdown use the event rule. The event detail lists use the entry rule.
+- Events list and event detail entries: `event_date` when it is set, otherwise `created_at`, descending. The same date breaks the tie on `created_at` descending. An entry uses its own sale or expense date first, then the event date.
+- Sales tag picker, expenses tag picker, dashboard Scope, and the customer event filter use `sortTagsForMenus`. The tag labelled **General** (any capitalization, trimmed) is pinned first. If the business default is a different tag, that default is pinned immediately after General and the option is labelled “(default)”. Every other tag is newest-first with the same date rule. The sales and expense pickers also show the word “default” on the business default row.
 
 ## Customers
 

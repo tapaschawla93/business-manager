@@ -52,14 +52,15 @@ import { CustomersTable } from './components/CustomersTable';
 import { CustomersMobileList } from './components/CustomersMobileList';
 import { CustomerDetailDialog } from './components/CustomerDetailDialog';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
-import { compareEventsNewestFirst } from '@/lib/events/sortEvents';
-import { fetchSaleTags } from '@/lib/queries/saleTags';
+import { sortTagsForMenus } from '@/lib/events/sortEvents';
+import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 
 export default function CustomersPage() {
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
   const [rows, setRows] = useState<CustomerListRow[]>([]);
   const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
+  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('');
@@ -78,14 +79,20 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
     setLoading(true);
-    const [{ data, error }, tagsRes] = await Promise.all([fetchCustomersList(supabase), fetchSaleTags(supabase)]);
+    const [{ data, error }, tagsRes, defRes] = await Promise.all([
+      fetchCustomersList(supabase),
+      fetchSaleTags(supabase),
+      fetchDefaultSaleTagId(supabase),
+    ]);
     setLoading(false);
     if (error) {
       toast.error(error.message);
       return;
     }
     if (tagsRes.error) toast.error(tagsRes.error.message);
+    if (defRes.error) toast.error(defRes.error.message);
     setSaleTags(tagsRes.data ?? []);
+    setDefaultSaleTagId(defRes.data);
     setRows(data ?? []);
   }, []);
 
@@ -99,12 +106,14 @@ export default function CustomersPage() {
     for (const r of rows) {
       for (const label of r.eventLabels ?? []) used.add(label);
     }
-    const known = saleTags.filter((t) => used.has(t.label));
-    known.sort(compareEventsNewestFirst);
+    const known = sortTagsForMenus(
+      saleTags.filter((t) => used.has(t.label)),
+      defaultSaleTagId,
+    );
     const knownLabels = new Set(known.map((t) => t.label));
     const rest = [...used].filter((label) => !knownLabels.has(label)).sort((a, b) => a.localeCompare(b));
     return [...known.map((t) => t.label), ...rest];
-  }, [rows, saleTags]);
+  }, [rows, saleTags, defaultSaleTagId]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -367,11 +376,17 @@ export default function CustomersPage() {
               onChange={(e) => setEventFilter(e.target.value)}
             >
               <option value="">All events</option>
-              {eventOptions.map((label) => (
-                <option key={label} value={label}>
-                  {label}
-                </option>
-              ))}
+              {eventOptions.map((label) => {
+                const isDefault =
+                  !!defaultSaleTagId &&
+                  saleTags.some((t) => t.id === defaultSaleTagId && t.label === label);
+                return (
+                  <option key={label} value={label}>
+                    {label}
+                    {isDefault ? ' (default)' : ''}
+                  </option>
+                );
+              })}
             </select>
             <RepeatCustomerToggle checked={repeatOnly} onChange={setRepeatOnly} />
           </div>

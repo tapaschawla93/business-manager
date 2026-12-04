@@ -33,6 +33,29 @@ export function compareEventsNewestFirst(a: EventSortable, b: EventSortable): nu
   return timeOf(b.created_at) - timeOf(a.created_at);
 }
 
+export function isGeneralTagLabel(label: string | null | undefined): boolean {
+  return (label ?? '').trim().toLowerCase() === 'general';
+}
+
+/**
+ * Menus that list tags (sales, expenses, dashboard Scope, customer event filter).
+ * The tag labelled General is pinned first. If the business default is a different tag,
+ * that default is pinned second. Every other tag is newest-first
+ * (`event_date`, otherwise `created_at`, ties on `created_at`).
+ */
+export function sortTagsForMenus<T extends EventSortable & { id: string; label: string }>(
+  tags: readonly T[],
+  defaultTagId?: string | null,
+): T[] {
+  const general = tags.filter((t) => isGeneralTagLabel(t.label)).sort(compareEventsNewestFirst);
+  const pinnedIds = new Set(general.map((t) => t.id));
+  const defaultTag =
+    defaultTagId && !pinnedIds.has(defaultTagId) ? tags.find((t) => t.id === defaultTagId) : undefined;
+  if (defaultTag) pinnedIds.add(defaultTag.id);
+  const rest = tags.filter((t) => !pinnedIds.has(t.id)).sort(compareEventsNewestFirst);
+  return defaultTag ? [...general, defaultTag, ...rest] : [...general, ...rest];
+}
+
 export function compareEntriesNewestFirst(a: EntrySortable, b: EntrySortable): number {
   const aKey = timeOf(a.date || a.event_date);
   const bKey = timeOf(b.date || b.event_date);
