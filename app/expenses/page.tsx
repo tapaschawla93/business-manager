@@ -41,7 +41,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { PageLoadingSkeleton } from '@/components/layout/PageLoadingSkeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
-import { fetchDefaultSaleTagId } from '@/lib/queries/saleTags';
+import { fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 import { devError } from '@/lib/devLog';
 import { Label } from '@/components/ui/label';
@@ -255,7 +255,7 @@ export default function ExpensesPage() {
     let skipped = 0;
     function resolveExpenseTag(raw: string): string | null {
       const s = raw.trim();
-      if (!s) return defaultTagId ?? null;
+      if (!s) return pickBusinessDefaultTagId(tagList, defaultTagId);
       if (tagList.some((t) => t.id === s)) return s;
       const lower = s.toLowerCase();
       const hit = tagList.find((t) => t.label.trim().toLowerCase() === lower);

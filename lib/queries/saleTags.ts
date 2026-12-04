@@ -11,6 +11,21 @@ function mapTag(row: SaleTag): SaleTag {
   };
 }
 
+/**
+ * Tag pre-selected for a non-event sale or expense.
+ * Uses the business default when that tag still exists, otherwise a tag labelled General
+ * (any capitalization), otherwise the first tag. Does not create tags.
+ */
+export function pickBusinessDefaultTagId(
+  tags: Array<{ id: string; label: string }>,
+  defaultId: string | null | undefined,
+): string | null {
+  if (defaultId && tags.some((t) => t.id === defaultId)) return defaultId;
+  const general = tags.find((t) => t.label.trim().toLowerCase() === 'general');
+  if (general) return general.id;
+  return tags[0]?.id ?? null;
+}
+
 export async function fetchSaleTags(supabase: SupabaseClient): Promise<{
   data: SaleTag[] | null;
   error: Error | null;

@@ -53,7 +53,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { archiveSaleWithClientFallback } from '@/lib/archiveSale';
-import { fetchDefaultSaleTagId } from '@/lib/queries/saleTags';
+import { fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 
 const UUID_RE =
@@ -243,7 +243,7 @@ export default function SalesPage() {
     const tagList = (tagRows ?? []) as { id: string; label: string }[];
     function resolveImportTag(raw: string): string | null {
       const s = raw.trim();
-      if (!s) return defaultTagId ?? null;
+      if (!s) return pickBusinessDefaultTagId(tagList, defaultTagId);
       if (tagList.some((t) => t.id === s)) return s;
       const lower = s.toLowerCase();
       const hit = tagList.find((t) => t.label.trim().toLowerCase() === lower);

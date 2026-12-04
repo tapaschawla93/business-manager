@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ParsedWorkbook } from './parseWorkbook';
 import { keyCustomers, keyExpenses, keyInventory, keyProducts, keySales, keyVendors } from './dedupeRules';
 import { normalizeDateYmd } from '@/lib/importCsv';
+import { pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { normalizeProductNameKey, normalizeProductVariantKey, resolveSaleProductId, saleProductLookupKey } from './resolveSaleProductId';
 
 export type UploadSummary = {
@@ -47,7 +48,7 @@ export async function uploadWorkbook(
   /** Empty, placeholder, or unknown → default when set; else match uuid or case-insensitive label. */
   function resolveSaleTagId(raw: unknown): string | null {
     const s = String(raw ?? '').trim();
-    if (!s || s.startsWith('<')) return defaultSaleTagId ?? null;
+    if (!s || s.startsWith('<')) return pickBusinessDefaultTagId(tagList, defaultSaleTagId ?? null);
     const byId = tagList.find((t) => t.id === s);
     if (byId) return byId.id;
     const lower = s.toLowerCase();

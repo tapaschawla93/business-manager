@@ -6,6 +6,7 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  pickBusinessDefaultTagId,
 } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { toast } from 'sonner';
@@ -157,15 +158,11 @@ export function ExpenseForm({
   }, [businessId, loadSaleTagData]);
 
   useEffect(() => {
-    if (editing) {
+    if (editing?.expense_tag_id) {
       setExpenseTagId(editing.expense_tag_id);
       return;
     }
-    const next =
-      defaultSaleTagId && saleTags.some((t) => t.id === defaultSaleTagId)
-        ? defaultSaleTagId
-        : saleTags[0]?.id ?? null;
-    setExpenseTagId(next);
+    setExpenseTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
   }, [editing?.id, defaultSaleTagId, saleTags, editing]);
 
   useEffect(() => {

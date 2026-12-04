@@ -24,6 +24,7 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  pickBusinessDefaultTagId,
 } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 
@@ -214,18 +215,16 @@ export function SalesForm({
     };
   }, []);
 
-  /** New sale: default tag; edit: row tag. */
+  /** New sale: business default (General unless changed). Edit: the sale's own tag. */
   useEffect(() => {
     if (editSale) {
       const id = editSale.sale.sale_tag_id;
-      setSaleTagId(id && id.length > 0 ? id : null);
-      return;
+      if (id && id.length > 0) {
+        setSaleTagId(id);
+        return;
+      }
     }
-    const fallback =
-      defaultSaleTagId && saleTags.some((t) => t.id === defaultSaleTagId)
-        ? defaultSaleTagId
-        : saleTags[0]?.id ?? null;
-    setSaleTagId(fallback);
+    setSaleTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
   }, [editSale?.sale.id, defaultSaleTagId, saleTags, editSale]);
 
   /** Prefill when editing an existing sale (waits for product list). */
