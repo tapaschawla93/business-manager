@@ -23,7 +23,7 @@
 
 - **What**: **`sale_tags`** rows are per-**`business_id`** labels. **`sales.sale_tag_id`** and **`expenses.expense_tag_id`** point at the same table so revenue and spend share one tagging dimension.
 - **Default**: **`businesses.default_sale_tag_id`** pre-selects a tag in Sales/Expense forms when the user does not change it (column may be null until onboarding/migration sets it).
-- **Dashboard**: Home **Scope** passes **`p_sale_tag_id`** into **`get_dashboard_kpis`**, **`get_top_products`**, **`get_monthly_performance`**. **All tags** = **`null`** — KPI and monthly “expense” side uses **`expenses`** in the date range (no tag filter on expenses). **One tag** = sales filtered by **`sales.sale_tag_id`**; the same KPI / monthly fields still named **`total_expenses`** / **`expenses`** but aggregate **COGS** from **`sale_items`** (**`quantity × cost_price_snapshot`**) for those sales, split by **`sales.payment_mode`** for net cash / online. **Inventory value** stays **not** tag-filtered (full-tenant snapshot). Migration **`20260402140000_dashboard_tag_scope_product_cost.sql`**.
+- **Dashboard**: Home **Scope** passes **`p_sale_tag_id`** into **`get_dashboard_kpis`**, **`get_top_products`**, **`get_monthly_performance`**. **All tags** = **`null`** — expense side is every **`expenses`** row in range (once). **One non-event tag** = sales for that tag and **COGS** from **`sale_items`**. **One event tag** (`sale_tags.is_event`) = sales for that tag and **expenses with `expense_tag_id` = that tag**, not COGS, so event costs are not counted twice. The event’s **name is the tag label**, so Scope shows it by name. **Inventory value** stays tenant-wide from **`inventory_items`**. See `docs/UPDATE_2027_NOTES.md`.
 - **RPCs**: **`save_sale` / `update_sale`** require **`p_sale_tag_id`** and validate it belongs to the tenant’s active tags.
 
 ---
@@ -491,7 +491,7 @@
 - **What**: The Customers page is a **derived view** built from two sources: canonical rows in `customers` and transactional rows in `sales`.
 - **Why**: Historical sales can exist without a `customers` row (`customer_id` null, only phone/name on sale), so a pure `customers` query misses real buyers.
 - **When**: Use this pattern when identity quality evolves over time (legacy data + newer normalized relations).
-- **Fit**: We show one customer row per stable identity, with totals/order count from sales, while still allowing row-level customer management (edit/delete/create).
+- **Fit**: We show one customer row per stable identity, with totals/order count from sales, while still allowing row-level customer management (edit/delete/create). Search matches name, partial phone digits, or the sale tag / event label.
 
 ### Level 2 — How it works
 
