@@ -8,10 +8,12 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  GENERAL_EVENT_NAME_ERROR,
   renameSaleTag,
   updateBusinessDefaultSaleTag,
   updateSaleTagEvent,
 } from '@/lib/queries/saleTags';
+import { isGeneralTagLabel } from '@/lib/events/sortEvents';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -79,6 +81,11 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
   }
 
   async function handleRename(tagId: string, label: string): Promise<boolean> {
+    const tag = tags.find((t) => t.id === tagId);
+    if (tag?.is_event && isGeneralTagLabel(label)) {
+      toast.error(GENERAL_EVENT_NAME_ERROR);
+      return false;
+    }
     setBusy(true);
     const supabase = getSupabaseClient();
     const { error } = await renameSaleTag(supabase, tagId, label);
@@ -96,6 +103,11 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
     tagId: string,
     patch: { is_event: boolean; event_date?: string | null; venue?: string | null; notes?: string | null },
   ) {
+    const tag = tags.find((t) => t.id === tagId);
+    if (patch.is_event && isGeneralTagLabel(tag?.label)) {
+      toast.error(GENERAL_EVENT_NAME_ERROR);
+      return;
+    }
     setBusy(true);
     const supabase = getSupabaseClient();
     const { error } = await updateSaleTagEvent(supabase, tagId, patch);

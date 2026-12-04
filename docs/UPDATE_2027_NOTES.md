@@ -16,6 +16,7 @@ Apply these after the migrations already on the project, in this order:
 2. `supabase/migrations/20261204130000_customer_phone_digits.sql`
 3. `supabase/migrations/20261204140000_events.sql`
 4. `supabase/migrations/20261204150000_ensure_general_sale_tag.sql`
+5. `supabase/migrations/20261204160000_reject_general_event.sql`
 
 `supabase/schema.sql` matches this end state for a new database. Do not apply `schema.sql` on top of a database that already ran the older migrations.
 
@@ -23,7 +24,7 @@ After the SQL is applied, reload the PostgREST schema cache if new RPCs do not a
 
 ### What must be applied before deploying the app
 
-All four files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime.
+All five files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime. The fifth file is the database rule that rejects an event named General; the screen checks the same rule before saving.
 
 ## Inventory
 
@@ -88,6 +89,8 @@ The sales and expense forms, CSV import, and workbook import use `pickBusinessDe
 
 The gap in the 2026-04 backfill is a business that already had other tags, no General label, and a null default. `20261204150000_ensure_general_sale_tag.sql` inserts `General` only when no active tag matches `general` case-insensitively, and sets the default only when it is null. It does not rename tags someone edited (for example `general stall`).
 
+An event cannot be created or renamed to **General** (trimmed, any capitalization), and that tag cannot be marked as an event. The Events page, Settings, and `findOrCreateEventTag` / `updateSaleTagEvent` / `renameSaleTag` return “General is the default sales tag and cannot be an event.” The trigger `sale_tags_reject_general_event` in `20261204160000_reject_general_event.sql` raises the same rule on insert or update, so a direct write cannot turn General into an event.
+
 ## Bulk upload
 
 Past-year CSV order: **Products → tags (Settings, including event names) → Customers → Sales CSV → Expenses → Inventory last.**
@@ -103,6 +106,8 @@ Sales CSV:
 Expenses CSV accepts `expense_tag`, `expense_tag_id`, `tag`, `sale_tag`, or `event`. Customer CSV phone dedupe is unchanged.
 
 Existing template headers are still accepted. The sales template still shows `total_amount` as the line total.
+
+A second upload of the same sales CSV or workbook is not skipped by `sale_ref` or the workbook `id` label. Those values are not stored on the sale. Matching them would need a new column. Skipping on date, customer, and product instead could hide a real repeat purchase, so that check was left out. The workbook still skips a row only when its key matches a key built from sales already in the database. For a filled sheet `id`, that key is the database UUID, not the label in the file.
 
 ## Left untouched
 

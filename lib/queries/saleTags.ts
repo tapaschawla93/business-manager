@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isGeneralTagLabel } from '@/lib/events/sortEvents';
 import { SALE_TAG_COLUMNS, type SaleTag } from '@/lib/types/saleTag';
+
+export const GENERAL_EVENT_NAME_ERROR =
+  'General is the default sales tag and cannot be an event. Choose another name.';
 
 function mapTag(row: SaleTag): SaleTag {
   return {
@@ -85,6 +89,9 @@ export async function findOrCreateEventTag(
 ): Promise<{ data: SaleTag | null; error: Error | null; reused: boolean }> {
   const label = input.name.trim();
   if (!label) return { data: null, error: new Error('Event name is required'), reused: false };
+  if (isGeneralTagLabel(label)) {
+    return { data: null, error: new Error(GENERAL_EVENT_NAME_ERROR), reused: false };
+  }
 
   const { data: tags, error: listErr } = await fetchSaleTags(supabase);
   if (listErr) return { data: null, error: listErr, reused: false };
@@ -126,6 +133,17 @@ export async function updateSaleTagEvent(
   tagId: string,
   patch: { is_event: boolean; event_date?: string | null; venue?: string | null; notes?: string | null },
 ): Promise<{ error: Error | null }> {
+  if (patch.is_event) {
+    const { data: existing, error: readErr } = await supabase
+      .from('sale_tags')
+      .select('label')
+      .eq('id', tagId)
+      .maybeSingle();
+    if (readErr) return { error: new Error(readErr.message) };
+    if (isGeneralTagLabel((existing as { label?: string } | null)?.label)) {
+      return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
+    }
+  }
   const { error } = await supabase
     .from('sale_tags')
     .update({
@@ -166,6 +184,19 @@ export async function renameSaleTag(
 ): Promise<{ error: Error | null }> {
   const trimmed = label.trim();
   if (!trimmed) return { error: new Error('Label is required') };
+  const { data: existing, error: readErr } = await supabase
+    .from('sale_tags')
+    .select('label, is_event')
+    .eq('id', tagId)
+    .maybeSingle();
+  if (readErr) return { error: new Error(readErr.message) };
+  const row = existing as { label?: string; is_event?: boolean } | null;
+  if (row?.is_event && isGeneralTagLabel(trimmed)) {
+    return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
+  }
+  if (isGeneralTagLabel(row?.label) && isGeneralTagLabel(trimmed) && row?.is_event) {
+    return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
+  }
   const { error } = await supabase.from('sale_tags').update({ label: trimmed }).eq('id', tagId);
   if (error) return { error: new Error(error.message) };
   return { error: null };

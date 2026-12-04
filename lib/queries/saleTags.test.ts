@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import { GENERAL_EVENT_NAME_ERROR, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import { isGeneralTagLabel } from '@/lib/events/sortEvents';
 
 const tags = [
   { id: 'a', label: 'Alpha' },
@@ -19,5 +20,15 @@ describe('pickBusinessDefaultTagId', () => {
 
   it('uses the first tag only when there is no General label', () => {
     expect(pickBusinessDefaultTagId([{ id: 'a', label: 'Alpha' }], null)).toBe('a');
+  });
+});
+
+describe('General cannot be an event name', () => {
+  it('matches General after trim and without regard to case', () => {
+    expect(isGeneralTagLabel('General')).toBe(true);
+    expect(isGeneralTagLabel('  general  ')).toBe(true);
+    expect(isGeneralTagLabel('GENERAL')).toBe(true);
+    expect(isGeneralTagLabel('General stall')).toBe(false);
+    expect(GENERAL_EVENT_NAME_ERROR).toMatch(/cannot be an event/i);
   });
 });
