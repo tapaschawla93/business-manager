@@ -52,10 +52,14 @@ import { CustomersTable } from './components/CustomersTable';
 import { CustomersMobileList } from './components/CustomersMobileList';
 import { CustomerDetailDialog } from './components/CustomerDetailDialog';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
+import { compareEventsNewestFirst } from '@/lib/events/sortEvents';
+import { fetchSaleTags } from '@/lib/queries/saleTags';
+import type { SaleTag } from '@/lib/types/saleTag';
 
 export default function CustomersPage() {
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
   const [rows, setRows] = useState<CustomerListRow[]>([]);
+  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('');
@@ -74,12 +78,14 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
     setLoading(true);
-    const { data, error } = await fetchCustomersList(supabase);
+    const [{ data, error }, tagsRes] = await Promise.all([fetchCustomersList(supabase), fetchSaleTags(supabase)]);
     setLoading(false);
     if (error) {
       toast.error(error.message);
       return;
     }
+    if (tagsRes.error) toast.error(tagsRes.error.message);
+    setSaleTags(tagsRes.data ?? []);
     setRows(data ?? []);
   }, []);
 
@@ -89,12 +95,16 @@ export default function CustomersPage() {
   }, [session.kind, load]);
 
   const eventOptions = useMemo(() => {
-    const set = new Set<string>();
+    const used = new Set<string>();
     for (const r of rows) {
-      for (const label of r.eventLabels ?? []) set.add(label);
+      for (const label of r.eventLabels ?? []) used.add(label);
     }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [rows]);
+    const known = saleTags.filter((t) => used.has(t.label));
+    known.sort(compareEventsNewestFirst);
+    const knownLabels = new Set(known.map((t) => t.label));
+    const rest = [...used].filter((label) => !knownLabels.has(label)).sort((a, b) => a.localeCompare(b));
+    return [...known.map((t) => t.label), ...rest];
+  }, [rows, saleTags]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {

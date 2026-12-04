@@ -24,6 +24,7 @@ import { Label } from '@/components/ui/label';
 import { PageLoadingSkeleton } from '@/components/layout/PageLoadingSkeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
+import { compareEntriesNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { fetchSaleTags } from '@/lib/queries/saleTags';
@@ -136,6 +137,27 @@ export default function EventDetailPage() {
     if (session.kind !== 'ready') return;
     void load();
   }, [session.kind, load]);
+
+  const sortedSales = useMemo(
+    () =>
+      [...sales].sort((a, b) =>
+        compareEntriesNewestFirst(
+          { date: a.date, event_date: event?.event_date, created_at: a.created_at },
+          { date: b.date, event_date: event?.event_date, created_at: b.created_at },
+        ),
+      ),
+    [sales, event?.event_date],
+  );
+  const sortedCosts = useMemo(
+    () =>
+      [...costs].sort((a, b) =>
+        compareEntriesNewestFirst(
+          { date: a.date, event_date: event?.event_date, created_at: a.created_at },
+          { date: b.date, event_date: event?.event_date, created_at: b.created_at },
+        ),
+      ),
+    [costs, event?.event_date],
+  );
 
   const pnl = useMemo(
     () =>
@@ -430,7 +452,7 @@ export default function EventDetailPage() {
           </CardContent>
         </Card>
         <ul className="space-y-2">
-          {sales.map((row) => {
+          {sortedSales.map((row) => {
             const line = row.sale_items?.[0];
             const product = products.find((p) => p.id === line?.product_id);
             return (
@@ -523,7 +545,7 @@ export default function EventDetailPage() {
           </CardContent>
         </Card>
         <ul className="space-y-2">
-          {costs.map((row) => (
+          {sortedCosts.map((row) => (
             <li key={row.id} className="rounded-xl border border-border/70 p-3 text-sm">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>

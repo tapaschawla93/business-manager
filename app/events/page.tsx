@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { PageLoadingSkeleton } from '@/components/layout/PageLoadingSkeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
+import { compareEventsNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { findOrCreateEventTag, fetchSaleTags } from '@/lib/queries/saleTags';
@@ -40,8 +41,8 @@ export default function EventsPage() {
       return;
     }
     const list = (tags ?? []).filter((t) => t.is_event);
-    // Label order until the newest-first sort is applied.
-    list.sort((a, b) => a.label.localeCompare(b.label));
+    // Newest first: event_date when set, otherwise created_at. See compareEventsNewestFirst.
+    list.sort(compareEventsNewestFirst);
     setEvents(list);
     const ids = list.map((t) => t.id);
     if (ids.length === 0) {
