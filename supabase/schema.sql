@@ -1257,6 +1257,7 @@ create table if not exists public.inventory_items (
   unit_cost numeric(12, 2) not null default 0 check (unit_cost >= 0),
   reorder_level numeric(12, 3),
   product_id uuid references public.products (id) on delete restrict,
+  last_counted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -1302,6 +1303,37 @@ create policy "inventory_items_delete"
   for delete
   using (business_id = public.current_business_id());
 
+comment on column public.inventory_items.last_counted_at is
+  'When current_stock was last set by a manual count. Sales and expenses do not update this.';
+
+create table if not exists public.inventory_stock_counts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses (id) on delete restrict,
+  inventory_item_id uuid not null references public.inventory_items (id) on delete cascade,
+  counted_qty numeric(12, 3) not null check (counted_qty >= 0),
+  counted_at timestamptz not null default now()
+);
+
+create index if not exists inventory_stock_counts_item_idx
+  on public.inventory_stock_counts (inventory_item_id, counted_at desc);
+
+alter table public.inventory_stock_counts enable row level security;
+
+drop policy if exists "inventory_stock_counts_select" on public.inventory_stock_counts;
+drop policy if exists "inventory_stock_counts_insert" on public.inventory_stock_counts;
+
+create policy "inventory_stock_counts_select"
+  on public.inventory_stock_counts
+  for select
+  using (business_id = public.current_business_id());
+
+create policy "inventory_stock_counts_insert"
+  on public.inventory_stock_counts
+  for insert
+  with check (business_id = public.current_business_id());
+
+grant select, insert on public.inventory_stock_counts to authenticated;
+
 create or replace function public.inventory_items_push_to_ledger()
 returns trigger
 language plpgsql
@@ -1323,11 +1355,8 @@ begin
 end;
 $$;
 
+-- Sales/expenses no longer sync this ledger. Trigger stays dropped.
 drop trigger if exists inventory_items_push_to_ledger_trigger on public.inventory_items;
-create trigger inventory_items_push_to_ledger_trigger
-after insert or update of current_stock, product_id, business_id on public.inventory_items
-for each row
-execute function public.inventory_items_push_to_ledger();
 
 create or replace function public.inventory_pull_to_items()
 returns trigger
@@ -1395,10 +1424,6 @@ end;
 $$;
 
 drop trigger if exists inventory_pull_to_items_trigger on public.inventory;
-create trigger inventory_pull_to_items_trigger
-after update of quantity_on_hand on public.inventory
-for each row
-execute function public.inventory_pull_to_items();
 
 -- Ledger delta (SECURITY DEFINER) — used by save_sale and expense stock triggers.
 create or replace function public.inventory_apply_delta(
@@ -1648,7 +1673,7 @@ alter table public.expenses
 create index if not exists expenses_expense_tag_id_idx on public.expenses (expense_tag_id);
 
 comment on column public.expenses.update_inventory is
-  'When true and product_id is set, expense quantity adjusts inventory via expenses_sync_inventory trigger.';
+  'Legacy flag. Stock is not adjusted from expenses; inventory counts are manual.';
 
 comment on column public.expenses.category is
   'Optional label for non-inventory spend (e.g. Marketing, Rent). Null for stock purchases.';
@@ -1760,11 +1785,8 @@ begin
 end;
 $$;
 
+-- Expense rows do not move stock. Trigger stays dropped.
 drop trigger if exists expenses_sync_inventory_trigger on public.expenses;
-create trigger expenses_sync_inventory_trigger
-  after insert or update on public.expenses
-  for each row
-  execute function public.expenses_sync_inventory();
 
 -- -----------------------------------------------------------------------------
 -- "Archive" RPCs (SECURITY DEFINER): permanent DELETE from DB + referential cleanup.
@@ -1822,10 +1844,6 @@ begin
   where product_id = p_product_id
     and business_id = v_bid;
 
-  delete from public.inventory
-  where product_id = p_product_id
-    and business_id = v_bid;
-
   delete from public.products
   where id = p_product_id
     and business_id = v_bid
@@ -1876,13 +1894,7 @@ begin
     raise exception 'Expense not found, already archived, or access denied';
   end if;
 
-  if p_reverse_inventory and r.update_inventory and r.product_id is not null then
-    perform public.inventory_apply_delta_for_tenant(
-      v_bid,
-      r.product_id,
-      -(r.quantity)::numeric
-    );
-  end if;
+  -- p_reverse_inventory is ignored: expenses do not move inventory.
 
   delete from public.expenses
   where id = p_expense_id
@@ -1896,7 +1908,7 @@ end;
 $$;
 
 comment on function public.archive_expense(uuid, boolean) is
-  'Hard-deletes expense rows; optional inventory reversal for stock-purchase rows when p_reverse_inventory=true.';
+  'Hard-deletes an expense. p_reverse_inventory is ignored; inventory counts are manual.';
 
 revoke all on function public.archive_expense(uuid, boolean) from public;
 grant execute on function public.archive_expense(uuid, boolean) to authenticated;
@@ -1945,9 +1957,6 @@ set search_path = public
 as $$
 declare
   v_bid uuid;
-  r record;
-  r_component record;
-  v_component_delta numeric;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -1968,32 +1977,6 @@ begin
   ) then
     raise exception 'Sale not found, already archived, or access denied';
   end if;
-
-  for r in
-    select si.product_id, si.quantity
-    from public.sale_items si
-    where si.sale_id = p_sale_id
-  loop
-    if not exists (
-      select 1 from public.product_components pc where pc.product_id = r.product_id
-    ) then
-      perform public.inventory_apply_delta(v_bid, r.product_id, r.quantity);
-    end if;
-
-    for r_component in
-      select pc.inventory_item_id, pc.quantity_per_unit
-      from public.product_components pc
-      where pc.product_id = r.product_id
-    loop
-      v_component_delta := round((r_component.quantity_per_unit * r.quantity)::numeric, 3);
-      update public.inventory_items ii
-      set
-        current_stock = round((ii.current_stock + v_component_delta)::numeric, 3),
-        updated_at = now()
-      where ii.id = r_component.inventory_item_id
-        and ii.business_id = v_bid;
-    end loop;
-  end loop;
 
   delete from public.sale_items where sale_id = p_sale_id;
   delete from public.sales
@@ -2018,8 +2001,6 @@ set search_path = public
 as $$
 declare
   v_bid uuid;
-  v_product_id uuid;
-  v_stock numeric;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -2032,20 +2013,6 @@ begin
 
   if v_bid is null then
     raise exception 'No business context';
-  end if;
-
-  select ii.product_id, ii.current_stock
-  into v_product_id, v_stock
-  from public.inventory_items ii
-  where ii.id = p_item_id
-    and ii.business_id = v_bid;
-
-  if not found then
-    raise exception 'Inventory line not found or access denied';
-  end if;
-
-  if v_product_id is not null and v_stock is not null and v_stock > 0 then
-    perform public.inventory_apply_delta(v_bid, v_product_id, -v_stock);
   end if;
 
   delete from public.inventory_items
@@ -2561,8 +2528,52 @@ create policy "product_components_delete"
   );
 
 -- -----------------------------------------------------------------------------
--- V3 save_sale/update_sale: customer auto-link + component stock deltas
--- -----------------------------------------------------------------------------
+-- Sale writes do not touch inventory. Null tag uses the business default, then a General label.
+create or replace function public.resolve_sale_tag_id(
+  p_business_id uuid,
+  p_sale_tag_id uuid,
+  p_keep_tag_id uuid default null
+)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_tag uuid;
+begin
+  if p_sale_tag_id is not null then
+    return p_sale_tag_id;
+  end if;
+
+  if p_keep_tag_id is not null then
+    return p_keep_tag_id;
+  end if;
+
+  select b.default_sale_tag_id into v_tag
+  from public.businesses b
+  where b.id = p_business_id;
+
+  if v_tag is not null then
+    return v_tag;
+  end if;
+
+  select t.id into v_tag
+  from public.sale_tags t
+  where t.business_id = p_business_id
+    and t.deleted_at is null
+    and lower(btrim(t.label)) = 'general'
+  order by t.created_at
+  limit 1;
+
+  return v_tag;
+end;
+$$;
+
+revoke all on function public.resolve_sale_tag_id(uuid, uuid, uuid) from public;
+grant execute on function public.resolve_sale_tag_id(uuid, uuid, uuid) to authenticated;
+
 create or replace function public.save_sale(
   p_date date,
   p_customer_name text,
@@ -2583,6 +2594,7 @@ as $$
 declare
   v_bid uuid;
   v_sale_id uuid;
+  v_tag_id uuid;
   v_elem jsonb;
   v_product_id uuid;
   v_qty numeric;
@@ -2599,9 +2611,6 @@ declare
   v_customer_name text;
   v_customer_address text;
   v_customer_id uuid;
-  r_component record;
-  v_component_delta numeric;
-  v_component_stock numeric;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -2611,13 +2620,16 @@ begin
     raise exception 'No business context';
   end if;
 
-  if p_sale_tag_id is null then
+  -- p_skip_stock_check is ignored: sales do not read or change inventory.
+
+  v_tag_id := public.resolve_sale_tag_id(v_bid, p_sale_tag_id, null);
+  if v_tag_id is null then
     raise exception 'sale_tag_id is required';
   end if;
   if not exists (
     select 1
     from public.sale_tags st
-    where st.id = p_sale_tag_id
+    where st.id = v_tag_id
       and st.business_id = v_bid
       and st.deleted_at is null
   ) then
@@ -2685,7 +2697,7 @@ begin
     p_payment_mode,
     0, 0, 0,
     nullif(trim(p_notes), ''),
-    p_sale_tag_id
+    v_tag_id
   )
   returning id into v_sale_id;
 
@@ -2709,36 +2721,6 @@ begin
       and p.deleted_at is null;
     if not found then
       raise exception 'Product not found or inactive';
-    end if;
-
-    if not p_skip_stock_check and not exists (
-      select 1 from public.product_components pc where pc.product_id = v_product_id
-    ) then
-      perform public.inventory_apply_delta(v_bid, v_product_id, -v_qty);
-    end if;
-
-    if not p_skip_stock_check then
-      for r_component in
-        select pc.inventory_item_id, pc.quantity_per_unit
-        from public.product_components pc
-        where pc.product_id = v_product_id
-      loop
-        v_component_delta := round((r_component.quantity_per_unit * v_qty)::numeric, 3);
-        update public.inventory_items ii
-        set
-          current_stock = round((ii.current_stock - v_component_delta)::numeric, 3),
-          updated_at = now()
-        where ii.id = r_component.inventory_item_id
-          and ii.business_id = v_bid
-        returning current_stock into v_component_stock;
-
-        if v_component_stock is null then
-          raise exception 'Component inventory item not found for this business';
-        end if;
-        if v_component_stock < 0 then
-          raise exception 'Insufficient component stock for this sale';
-        end if;
-      end loop;
     end if;
 
     v_vs_mrp := round((v_sale_price - v_mrp)::numeric, 2);
@@ -2794,7 +2776,8 @@ set search_path = public
 as $$
 declare
   v_bid uuid;
-  r record;
+  v_tag_id uuid;
+  v_existing_tag uuid;
   v_elem jsonb;
   v_product_id uuid;
   v_qty numeric;
@@ -2811,9 +2794,6 @@ declare
   v_customer_name text;
   v_customer_address text;
   v_customer_id uuid;
-  r_component record;
-  v_component_delta numeric;
-  v_component_stock numeric;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -2823,25 +2803,28 @@ begin
     raise exception 'No business context';
   end if;
 
-  if p_sale_tag_id is null then
+  select s.sale_tag_id into v_existing_tag
+  from public.sales s
+  where s.id = p_sale_id and s.business_id = v_bid and s.deleted_at is null;
+
+  if not found then
+    raise exception 'Sale not found, archived, or access denied';
+  end if;
+
+  v_tag_id := public.resolve_sale_tag_id(v_bid, p_sale_tag_id, v_existing_tag);
+  if v_tag_id is null then
     raise exception 'sale_tag_id is required';
   end if;
   if not exists (
     select 1
     from public.sale_tags st
-    where st.id = p_sale_tag_id
+    where st.id = v_tag_id
       and st.business_id = v_bid
       and st.deleted_at is null
   ) then
     raise exception 'Invalid sale tag';
   end if;
 
-  if not exists (
-    select 1 from public.sales s
-    where s.id = p_sale_id and s.business_id = v_bid and s.deleted_at is null
-  ) then
-    raise exception 'Sale not found, archived, or access denied';
-  end if;
   if p_payment_mode is null or p_payment_mode not in ('cash', 'online') then
     raise exception 'Invalid payment_mode';
   end if;
@@ -2851,32 +2834,6 @@ begin
   if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
     raise exception 'At least one line item required';
   end if;
-
-  for r in
-    select si.product_id, si.quantity
-    from public.sale_items si
-    where si.sale_id = p_sale_id
-  loop
-    if not exists (
-      select 1 from public.product_components pc where pc.product_id = r.product_id
-    ) then
-      perform public.inventory_apply_delta(v_bid, r.product_id, r.quantity);
-    end if;
-
-    for r_component in
-      select pc.inventory_item_id, pc.quantity_per_unit
-      from public.product_components pc
-      where pc.product_id = r.product_id
-    loop
-      v_component_delta := round((r_component.quantity_per_unit * r.quantity)::numeric, 3);
-      update public.inventory_items ii
-      set
-        current_stock = round((ii.current_stock + v_component_delta)::numeric, 3),
-        updated_at = now()
-      where ii.id = r_component.inventory_item_id
-        and ii.business_id = v_bid;
-    end loop;
-  end loop;
 
   delete from public.sale_items where sale_id = p_sale_id;
 
@@ -2916,7 +2873,7 @@ begin
     sale_type = p_sale_type,
     payment_mode = p_payment_mode,
     notes = nullif(trim(coalesce(p_notes, '')), ''),
-    sale_tag_id = p_sale_tag_id,
+    sale_tag_id = v_tag_id,
     total_amount = 0,
     total_cost = 0,
     total_profit = 0
@@ -2944,34 +2901,6 @@ begin
     if not found then
       raise exception 'Product not found or inactive';
     end if;
-
-    if not exists (
-      select 1 from public.product_components pc where pc.product_id = v_product_id
-    ) then
-      perform public.inventory_apply_delta(v_bid, v_product_id, -v_qty);
-    end if;
-
-    for r_component in
-      select pc.inventory_item_id, pc.quantity_per_unit
-      from public.product_components pc
-      where pc.product_id = v_product_id
-    loop
-      v_component_delta := round((r_component.quantity_per_unit * v_qty)::numeric, 3);
-      update public.inventory_items ii
-      set
-        current_stock = round((ii.current_stock - v_component_delta)::numeric, 3),
-        updated_at = now()
-      where ii.id = r_component.inventory_item_id
-        and ii.business_id = v_bid
-      returning current_stock into v_component_stock;
-
-      if v_component_stock is null then
-        raise exception 'Component inventory item not found for this business';
-      end if;
-      if v_component_stock < 0 then
-        raise exception 'Insufficient component stock for this sale';
-      end if;
-    end loop;
 
     v_vs_mrp := round((v_sale_price - v_mrp)::numeric, 2);
     v_line_profit := round(((v_sale_price - v_cost) * v_qty)::numeric, 2);
@@ -3006,6 +2935,7 @@ $$;
 
 revoke all on function public.update_sale(uuid, date, text, text, text, jsonb, text, text, text, uuid) from public;
 grant execute on function public.update_sale(uuid, date, text, text, text, jsonb, text, text, text, uuid) to authenticated;
+
 
 -- -----------------------------------------------------------------------------
 -- V3 Dashboard RPC: monthly performance (zero-filled)

@@ -308,6 +308,8 @@
 
 ## Manual inventory (`inventory_items`, prd.v2.4.3)
 
+**Current behaviour (Dec 2026):** inventory is a standalone count. `save_sale`, `update_sale`, `archive_sale`, and expenses do **not** read or change `inventory_items.current_stock`. The operator uses **Update count** on `/inventory` (sets `current_stock` and `last_counted_at`, and appends `inventory_stock_counts`). Low stock is `current_stock <= reorder_level` when reorder is set. `product_components` remains recipe data and is not deducted on sale. Migration `20261204120000_decouple_inventory.sql`. Older notes below describe the previous coupling.
+
 ### Level 1
 
 - **`public.inventory`**: Ledger per product; **sales** and **expenses** automation adjusts **`quantity_on_hand`** here (not `current_stock` — that name is on **`inventory_items`** only).
@@ -454,7 +456,9 @@
 
 ---
 
-## Sales, BOM, and inventory — dual stock model (ledger vs components)
+## Sales, BOM, and inventory — historical dual stock model (removed)
+
+**Superseded:** sales no longer deduct the product ledger or BOM component stock. See **Manual inventory** above. The notes below explain the old model so older migrations are readable.
 
 ### Level 1 — Core concept
 

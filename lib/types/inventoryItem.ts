@@ -8,6 +8,8 @@ export type InventoryItem = {
   unit_cost: number;
   reorder_level: number | null;
   product_id: string | null;
+  /** Set when a manual count writes `current_stock`. */
+  last_counted_at: string | null;
   created_at: string;
   updated_at: string;
 };

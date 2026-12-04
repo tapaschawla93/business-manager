@@ -62,21 +62,11 @@ export function ProductLineRow({
             {line.productId && mrp != null && cost != null && (
               <div className="mt-0.5 text-xs text-muted-foreground">
                 MRP {formatInrDisplay(mrp)} · Cost {formatInrDisplay(cost)} (preview)
-                {line.stockOnHand != null && Number.isFinite(line.stockOnHand) ? (
-                  <span className="block text-foreground/80">
-                    In stock: {line.stockOnHand} units
-                  </span>
-                ) : null}
                 {componentRowCount !== null && line.productId ? (
-                  <span
-                    className={cn(
-                      'mt-0.5 block text-[11px]',
-                      componentRowCount === 0 ? 'text-amber-700 dark:text-amber-500/90' : 'text-muted-foreground',
-                    )}
-                  >
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
                     {componentRowCount === 0
-                      ? 'No BOM on file — sales only adjust finished-goods catalog stock, not Inventory part lines.'
-                      : `BOM: ${componentRowCount} line${componentRowCount === 1 ? '' : 's'} (parts reduce on save)`}
+                      ? 'No bill of materials on file. Sales do not change inventory counts.'
+                      : `BOM: ${componentRowCount} line${componentRowCount === 1 ? '' : 's'} (recipe only — sales do not change stock)`}
                   </span>
                 ) : null}
               </div>
