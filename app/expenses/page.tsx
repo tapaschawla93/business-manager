@@ -32,6 +32,7 @@ import {
   getOptionalNumber,
   getRequiredNumber,
   getString,
+  getStringByAliases,
   normalizeDateTimeIso,
   parseCsv,
   type ImportIssue,
@@ -271,7 +272,7 @@ export default function ExpensesPage() {
       const unitCost = parseCsvNumberFlexible(getString(r, 'unit_cost'));
       const mode = normalizePaymentMode(getString(r, 'payment_mode'));
       const totalRaw = getOptionalNumber(r, 'total_amount') ?? parseCsvNumberFlexible(getString(r, 'total_amount'));
-      const expenseTagRaw = getString(r, 'expense_tag');
+      const expenseTagRaw = getStringByAliases(r, ['expense_tag', 'expense_tag_id', 'tag', 'sale_tag', 'event']);
       const expenseTagId = resolveExpenseTag(expenseTagRaw);
 
       if (!date) issues.push({ row: rowNo, field: 'date', message: 'invalid date (use YYYY-MM-DD or DD/MM/YYYY)' });

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ParsedWorkbook } from './parseWorkbook';
 import { keyCustomers, keyExpenses, keyInventory, keyProducts, keySales, keyVendors } from './dedupeRules';
+import { normalizeDateYmd } from '@/lib/importCsv';
 import { normalizeProductNameKey, normalizeProductVariantKey, resolveSaleProductId, saleProductLookupKey } from './resolveSaleProductId';
 
 export type UploadSummary = {
@@ -241,8 +242,13 @@ export async function uploadWorkbook(
       });
       continue;
     }
+    const saleDate = normalizeDateYmd(String(row.date ?? ''));
+    if (!saleDate) {
+      summary.errors.push({ sheet: 'Sales', row: i + 2, reason: 'date invalid (use YYYY-MM-DD or DD/MM/YYYY)' });
+      continue;
+    }
     const { error } = await supabase.rpc('save_sale', {
-      p_date: String(row.date ?? ''),
+      p_date: saleDate,
       p_customer_name: String(row.customer_name ?? '').trim() || null,
       p_customer_phone: String(row.customer_phone ?? '').trim() || null,
       p_customer_address: String(row.customer_address ?? '').trim() || null,
@@ -251,6 +257,7 @@ export async function uploadWorkbook(
       p_notes: String(row.notes ?? '').trim() || null,
       p_lines: [{ product_id: productId, quantity: qty, sale_price: salePrice }],
       p_sale_tag_id: saleTagId,
+      p_skip_stock_check: true,
     });
     if (error) summary.errors.push({ sheet: 'Sales', row: i + 2, reason: error.message });
     else {
