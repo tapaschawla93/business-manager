@@ -161,6 +161,11 @@ export default function HomePage() {
     void loadDashboard(appliedRange, dashboardSaleTagId);
   }, [sessionReady, appliedRange, dashboardSaleTagId, loadDashboard]);
 
+  const scopeTags = useMemo(
+    () => sortTagsForMenus(dashboardTags ?? [], defaultSaleTagId),
+    [dashboardTags, defaultSaleTagId],
+  );
+
   if (session.kind === 'loading') {
     return <DashboardSkeleton phase="session" />;
   }
@@ -194,10 +199,6 @@ export default function HomePage() {
       ? `${((kpis.gross_profit / kpis.total_revenue) * 100).toFixed(1)}%`
       : '0.0%';
 
-  const scopeTags = useMemo(
-    () => sortTagsForMenus(dashboardTags, defaultSaleTagId),
-    [dashboardTags, defaultSaleTagId],
-  );
   const dashboardTagScoped = dashboardSaleTagId !== null;
   const dashboardEventScoped = dashboardTags.some((t) => t.id === dashboardSaleTagId && t.is_event);
 

@@ -26,6 +26,7 @@ import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { compareEntriesNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
+import { expenseCalendarDate } from '@/lib/expenses/expenseDate';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { fetchSaleTags } from '@/lib/queries/saleTags';
 import { getSupabaseClient } from '@/lib/supabaseClient';
@@ -261,13 +262,18 @@ export default function EventDetailPage() {
       toast.error('Description and amount are required');
       return;
     }
+    const savedDate = expenseCalendarDate(costDate);
+    if (!savedDate) {
+      toast.error('Enter a valid date');
+      return;
+    }
     const supabase = getSupabaseClient();
     setSaving(true);
     if (editingCostId) {
       const { error } = await supabase
         .from('expenses')
         .update({
-          date: new Date(`${costDate}T00:00:00`).toISOString(),
+          date: savedDate,
           vendor_name: vendor.trim() || '—',
           item_description: costDesc.trim(),
           quantity: 1,
@@ -294,7 +300,7 @@ export default function EventDetailPage() {
         p_expenses: [
           {
             client_ref: clientRef,
-            date: new Date(`${costDate}T00:00:00`).toISOString(),
+            date: savedDate,
             vendor_name: vendor.trim(),
             item_description: costDesc.trim(),
             quantity: 1,
