@@ -32,6 +32,7 @@ import {
   getOptionalNumber,
   getRequiredNumber,
   getString,
+  getStringByAliases,
   normalizeDateTimeIso,
   parseCsv,
   type ImportIssue,
@@ -40,10 +41,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { PageLoadingSkeleton } from '@/components/layout/PageLoadingSkeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
-import { fetchDefaultSaleTagId } from '@/lib/queries/saleTags';
+import { fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 import { devError } from '@/lib/devLog';
-import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { keyExpenses } from '@/lib/excel/dedupeRules';
 
@@ -74,7 +74,6 @@ export default function ExpensesPage() {
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [yearFilter, setYearFilter] = useState<'all' | string>('all');
-  const [reverseInventoryOnDelete, setReverseInventoryOnDelete] = useState(false);
   const [importing, setImporting] = useState(false);
 
   function sameSet(a: Set<string>, b: Set<string>): boolean {
@@ -148,7 +147,6 @@ export default function ExpensesPage() {
 
   function requestArchive(row: Expense) {
     setArchiveTarget(row);
-    setReverseInventoryOnDelete(false);
   }
 
   async function confirmArchive() {
@@ -161,7 +159,7 @@ export default function ExpensesPage() {
     setError(null);
     const { error: upErr } = await supabase.rpc('archive_expense', {
       p_expense_id: id,
-      p_reverse_inventory: reverseInventoryOnDelete,
+      p_reverse_inventory: false,
     });
 
     if (upErr) {
@@ -257,7 +255,7 @@ export default function ExpensesPage() {
     let skipped = 0;
     function resolveExpenseTag(raw: string): string | null {
       const s = raw.trim();
-      if (!s) return defaultTagId ?? null;
+      if (!s) return pickBusinessDefaultTagId(tagList, defaultTagId);
       if (tagList.some((t) => t.id === s)) return s;
       const lower = s.toLowerCase();
       const hit = tagList.find((t) => t.label.trim().toLowerCase() === lower);
@@ -274,7 +272,7 @@ export default function ExpensesPage() {
       const unitCost = parseCsvNumberFlexible(getString(r, 'unit_cost'));
       const mode = normalizePaymentMode(getString(r, 'payment_mode'));
       const totalRaw = getOptionalNumber(r, 'total_amount') ?? parseCsvNumberFlexible(getString(r, 'total_amount'));
-      const expenseTagRaw = getString(r, 'expense_tag');
+      const expenseTagRaw = getStringByAliases(r, ['expense_tag', 'expense_tag_id', 'tag', 'sale_tag', 'event']);
       const expenseTagId = resolveExpenseTag(expenseTagRaw);
 
       if (!date) issues.push({ row: rowNo, field: 'date', message: 'invalid date (use YYYY-MM-DD or DD/MM/YYYY)' });
@@ -383,7 +381,7 @@ export default function ExpensesPage() {
     <div className="space-y-8">
       <PageHeader
         title="Expenses"
-        description="Operating costs and stock purchases. Use Stock Purchase when buying inventory (updates catalog cost and stock). Otherwise use a single amount and optional category."
+        description="Operating costs and product purchases. Stock Purchase records a catalog product and can update its cost. Inventory counts are updated only on the Inventory page."
         actions={
           <>
             <div className="flex items-center gap-2">
@@ -481,40 +479,16 @@ export default function ExpensesPage() {
       <AlertDialog
         open={archiveTarget !== null}
         onOpenChange={(o) => {
-          if (!o) {
-            setArchiveTarget(null);
-            setReverseInventoryOnDelete(false);
-          }
+          if (!o) setArchiveTarget(null);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete expense?</AlertDialogTitle>
             <AlertDialogDescription>
-              The expense row is permanently deleted. Deleting a stock purchase does not change current inventory stock.
-              If your physical stock differs, adjust inventory separately.
+              The expense row is permanently deleted. This does not change inventory counts.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {archiveTarget?.update_inventory === true && archiveTarget.product_id ? (
-            <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="reverse-inventory-on-delete" className="text-sm font-medium">
-                    Reverse inventory before delete
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Turn on only if you want this delete to subtract purchased stock from inventory.
-                  </p>
-                </div>
-                <Switch
-                  id="reverse-inventory-on-delete"
-                  checked={reverseInventoryOnDelete}
-                  onCheckedChange={setReverseInventoryOnDelete}
-                  aria-label="Reverse inventory before deleting expense"
-                />
-              </div>
-            </div>
-          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction

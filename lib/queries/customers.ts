@@ -26,6 +26,45 @@ export function customerPhoneDedupeKey(input: string | null | undefined): string
   return normalizePhoneDigits(t) ?? t;
 }
 
+export type CustomerSearchFields = {
+  name: string;
+  phone: string | null;
+  eventLabels?: readonly string[] | null;
+};
+
+/** Digit fragments to try against a stored phone. Partial match; +91 and leading 0 are stripped when present. */
+export function phoneSearchNeedles(query: string): string[] {
+  const d = query.replace(/\D/g, '');
+  if (d.length < 3) return [];
+  const needles = new Set<string>([d]);
+  if (d.startsWith('91') && d.length > 10) needles.add(d.slice(2));
+  if (d.startsWith('0')) {
+    const stripped = d.replace(/^0+/, '');
+    if (stripped.length >= 3) needles.add(stripped);
+  }
+  const normalized = normalizePhoneDigits(query);
+  if (normalized) needles.add(normalized);
+  return [...needles];
+}
+
+/**
+ * Name (case-insensitive substring), phone digits (partial, +91 / leading 0 aware),
+ * or event/tag label substring.
+ */
+export function customerMatchesQuery(row: CustomerSearchFields, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (row.name.toLowerCase().includes(q)) return true;
+  const phoneDigits = (row.phone ?? '').replace(/\D/g, '');
+  const normalizedPhone = normalizePhoneDigits(row.phone) ?? '';
+  for (const needle of phoneSearchNeedles(query)) {
+    if ((phoneDigits && phoneDigits.includes(needle)) || (normalizedPhone && normalizedPhone.includes(needle))) {
+      return true;
+    }
+  }
+  return (row.eventLabels ?? []).some((label) => label.toLowerCase().includes(q));
+}
+
 function normalizeCustomerNameKey(name: string | null | undefined): string | null {
   const t = (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
   return t.length >= 2 ? t : null;
@@ -41,6 +80,7 @@ type SaleAggRaw = {
   payment_mode: 'cash' | 'online';
   customer_name: string | null;
   notes: string | null;
+  sale_tag_id: string | null;
 };
 
 const SALES_PAGE_SIZE = 1000;
@@ -62,7 +102,7 @@ export async function fetchCustomersList(
   for (;;) {
     const { data: page, error: salesErr } = await supabase
       .from('sales')
-      .select('id, customer_id, customer_name, customer_phone, customer_address, date, total_amount')
+      .select('id, customer_id, customer_name, customer_phone, customer_address, date, total_amount, sale_tag_id')
       .is('deleted_at', null)
       .order('id', { ascending: true })
       .range(offset, offset + SALES_PAGE_SIZE - 1);
@@ -71,6 +111,13 @@ export async function fetchCustomersList(
     sales.push(...(page as SaleAggRaw[]));
     if (page.length < SALES_PAGE_SIZE) break;
     offset += SALES_PAGE_SIZE;
+  }
+
+  const { data: tagRows, error: tagErr } = await supabase.from('sale_tags').select('id, label').is('deleted_at', null);
+  if (tagErr) return { data: null, error: new Error(tagErr.message) };
+  const tagLabelById = new Map<string, string>();
+  for (const t of (tagRows ?? []) as Array<{ id: string; label: string }>) {
+    tagLabelById.set(t.id, t.label);
   }
 
   type Agg = {
@@ -82,6 +129,7 @@ export async function fetchCustomersList(
     amount: number;
     lastDate: string | null;
     saleIds: string[];
+    eventLabels: Set<string>;
   };
   const byKey = new Map<string, Agg>();
   const byId = new Map(customers.map((c) => [c.id, c] as const));
@@ -117,6 +165,10 @@ export async function fetchCustomersList(
     const linkedByDigits = digits ? customerByDigits.get(digits) : undefined;
     const resolvedCustomerId = cidFromSale ?? linkedByDigits?.id ?? current?.customerId ?? null;
 
+    const eventLabels = new Set(current?.eventLabels ?? []);
+    const tagLabel = s.sale_tag_id ? tagLabelById.get(s.sale_tag_id) : undefined;
+    if (tagLabel) eventLabels.add(tagLabel);
+
     byKey.set(key, {
       customerId: resolvedCustomerId,
       name: name ?? current?.name ?? null,
@@ -129,6 +181,7 @@ export async function fetchCustomersList(
           ? s.date
           : current.lastDate,
       saleIds: [...(current?.saleIds ?? []), s.id],
+      eventLabels,
     });
   }
 
@@ -149,6 +202,7 @@ export async function fetchCustomersList(
       orderCount: agg.count,
       totalSpent: agg.amount,
       lastOrderDate: agg.lastDate,
+      eventLabels: [...agg.eventLabels].sort((a, b) => a.localeCompare(b)),
       aggregatedSaleIds: agg.saleIds.length > 0 ? agg.saleIds : undefined,
     });
   }
@@ -166,6 +220,7 @@ export async function fetchCustomersList(
       orderCount: 0,
       totalSpent: 0,
       lastOrderDate: null,
+      eventLabels: [],
     });
   }
 

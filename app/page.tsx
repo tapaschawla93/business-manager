@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { withTimeout } from '@/lib/withTimeout';
@@ -17,7 +17,8 @@ import {
   type MonthlyPerformanceRow,
   type TopProductsPayload,
 } from '@/lib/queries/dashboard';
-import { fetchSaleTags } from '@/lib/queries/saleTags';
+import { sortTagsForMenus } from '@/lib/events/sortEvents';
+import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { PageHeader } from '@/components/PageHeader';
@@ -81,6 +82,7 @@ export default function HomePage() {
   const [monthlyPerformance, setMonthlyPerformance] = useState<MonthlyPerformanceRow[] | null>(null);
   const [dashboardSaleTagId, setDashboardSaleTagId] = useState<DashboardTagFilter>(null);
   const [dashboardTags, setDashboardTags] = useState<SaleTag[]>([]);
+  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
 
   const loadDashboardGenRef = useRef(0);
   const restoreUploadRef = useRef<HTMLInputElement>(null);
@@ -96,13 +98,18 @@ export default function HomePage() {
     let cancelled = false;
     void (async () => {
       const supabase = getSupabaseClient();
-      const { data, error: tErr } = await fetchSaleTags(supabase);
+      const [{ data, error: tErr }, defRes] = await Promise.all([
+        fetchSaleTags(supabase),
+        fetchDefaultSaleTagId(supabase),
+      ]);
       if (cancelled) return;
       if (tErr) {
         toast.error(tErr.message);
         setDashboardTags([]);
         return;
       }
+      if (defRes.error) toast.error(defRes.error.message);
+      setDefaultSaleTagId(defRes.data);
       setDashboardTags(data ?? []);
     })();
     return () => {
@@ -187,7 +194,12 @@ export default function HomePage() {
       ? `${((kpis.gross_profit / kpis.total_revenue) * 100).toFixed(1)}%`
       : '0.0%';
 
+  const scopeTags = useMemo(
+    () => sortTagsForMenus(dashboardTags, defaultSaleTagId),
+    [dashboardTags, defaultSaleTagId],
+  );
   const dashboardTagScoped = dashboardSaleTagId !== null;
+  const dashboardEventScoped = dashboardTags.some((t) => t.id === dashboardSaleTagId && t.is_event);
 
   async function handleDashboardBackup() {
     setExcelBusy('backup');
@@ -228,7 +240,7 @@ export default function HomePage() {
       <PageHeader
         className="max-md:gap-2"
         title="Dashboard Overview"
-        description="Operating summary for the selected period: revenue; with All tags, ledger expenses—with one tag, product cost (COGS) from sales in that tag; cash position nets sales against that counterparty by payment mode; inventory value is tenant-wide; plus product and category breakdowns."
+        description="Operating summary for the selected period. All tags uses ledger expenses. One ordinary tag uses product cost (COGS) from its sales. An event tag uses that event's tagged purchases instead of COGS, so costs are not counted twice. Inventory value is tenant-wide."
         actions={
           <>
             <input
@@ -298,9 +310,10 @@ export default function HomePage() {
               disabled={loadingDashboard}
             >
               <option value="">All tags</option>
-              {dashboardTags.map((t) => (
+              {scopeTags.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
+                  {t.id === defaultSaleTagId ? ' (default)' : ''}
                 </option>
               ))}
             </select>
@@ -333,14 +346,16 @@ export default function HomePage() {
             />
             <KPICard
               icon={<CircleDollarSign className="h-5 w-5" aria-hidden />}
-              label={dashboardTagScoped ? 'Product cost' : 'Total Expenses'}
+              label={dashboardEventScoped ? 'Event costs' : dashboardTagScoped ? 'Product cost' : 'Total Expenses'}
               value={formatInrDisplay(kpis.total_expenses)}
               hint={
-                dashboardTagScoped
-                  ? 'COGS: line cost × qty for sales in this tag'
-                  : 'Spend in selected period'
+                dashboardEventScoped
+                  ? 'Purchases tagged with this event name'
+                  : dashboardTagScoped
+                    ? 'COGS: line cost × qty for sales in this tag'
+                    : 'Spend in selected period'
               }
-              trendLabel={dashboardTagScoped ? 'From sales' : 'Recorded'}
+              trendLabel={dashboardEventScoped ? 'From expenses' : dashboardTagScoped ? 'From sales' : 'Recorded'}
               trendVariant="muted"
               valueClassName="text-finance-negative"
               iconClassName="bg-muted text-muted-foreground"
@@ -350,9 +365,11 @@ export default function HomePage() {
               label="Profit / Loss"
               value={formatInrDisplay(kpis.gross_profit)}
               hint={
-                dashboardTagScoped
-                  ? 'Revenue − product cost (period)'
-                  : 'Revenue − expenses (period)'
+                dashboardEventScoped
+                  ? 'Revenue − event costs (period)'
+                  : dashboardTagScoped
+                    ? 'Revenue − product cost (period)'
+                    : 'Revenue − expenses (period)'
               }
               trendLabel={profitMarginPct}
               trendVariant="neutral"
@@ -366,9 +383,11 @@ export default function HomePage() {
               label="Cash in Hand"
               value={formatInrDisplay(kpis.cash_in_hand_total)}
               hint={
-                dashboardTagScoped
-                  ? 'Cash + online sales in tag, each minus COGS from sales in that payment mode'
-                  : 'Net cash + net online for the period'
+                dashboardEventScoped
+                  ? 'Cash + online sales for this event, minus purchases tagged to it'
+                  : dashboardTagScoped
+                    ? 'Cash + online sales in tag, each minus COGS from sales in that payment mode'
+                    : 'Net cash + net online for the period'
               }
               trendLabel="Period"
               trendVariant="muted"
@@ -377,13 +396,21 @@ export default function HomePage() {
                 <div className="space-y-0.5 text-[11px] text-muted-foreground md:text-xs">
                   <p>
                     <span className="font-medium text-foreground">
-                      {dashboardTagScoped ? 'Net cash (after tag COGS): ' : 'Net cash: '}
+                      {dashboardEventScoped
+                        ? 'Net cash (after event costs): '
+                        : dashboardTagScoped
+                          ? 'Net cash (after tag COGS): '
+                          : 'Net cash: '}
                     </span>
                     {formatInrDisplay(kpis.net_cash)}
                   </p>
                   <p>
                     <span className="font-medium text-foreground">
-                      {dashboardTagScoped ? 'Net online (after tag COGS): ' : 'Net online: '}
+                      {dashboardEventScoped
+                        ? 'Net online (after event costs): '
+                        : dashboardTagScoped
+                          ? 'Net online (after tag COGS): '
+                          : 'Net online: '}
                     </span>
                     {formatInrDisplay(kpis.net_online)}
                   </p>
@@ -417,7 +444,9 @@ export default function HomePage() {
           {monthlyPerformance ? (
             <MonthlyPerformanceChart
               rows={monthlyPerformance}
-              counterpartyBarName={dashboardTagScoped ? 'Product cost' : 'Expenses'}
+              counterpartyBarName={
+                dashboardEventScoped ? 'Event costs' : dashboardTagScoped ? 'Product cost' : 'Expenses'
+              }
             />
           ) : null}
 

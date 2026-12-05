@@ -6,6 +6,7 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  pickBusinessDefaultTagId,
 } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { toast } from 'sonner';
@@ -99,12 +100,6 @@ export function ExpenseForm({
   const [isStockPurchase, setIsStockPurchase] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** New expense row saved, but ledger RPC failed — avoid duplicate insert; use Retry or Dismiss. */
-  const [pendingStockLedgerSync, setPendingStockLedgerSync] = useState<{
-    productId: string;
-    delta: number;
-    unitCost: number;
-  } | null>(null);
   const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
   const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
   const [expenseTagId, setExpenseTagId] = useState<string | null>(null);
@@ -163,19 +158,14 @@ export function ExpenseForm({
   }, [businessId, loadSaleTagData]);
 
   useEffect(() => {
-    if (editing) {
+    if (editing?.expense_tag_id) {
       setExpenseTagId(editing.expense_tag_id);
       return;
     }
-    const next =
-      defaultSaleTagId && saleTags.some((t) => t.id === defaultSaleTagId)
-        ? defaultSaleTagId
-        : saleTags[0]?.id ?? null;
-    setExpenseTagId(next);
+    setExpenseTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
   }, [editing?.id, defaultSaleTagId, saleTags, editing]);
 
   useEffect(() => {
-    setPendingStockLedgerSync(null);
     if (editing) {
       const stockMode = Boolean(editing.product_id && editing.update_inventory !== false);
       setIsStockPurchase(stockMode);
@@ -252,17 +242,6 @@ export function ExpenseForm({
     }
   }
 
-  /** Mirrors `inventory.quantity_on_hand` into `inventory_items` after the ledger has been updated (idempotent). */
-  async function reconcileInventoryLineForProduct(pId: string) {
-    const supabase = getSupabaseClient();
-    const { error: rpcErr } = await supabase.rpc('reconcile_inventory_line_for_product', {
-      p_product_id: pId,
-    });
-    if (rpcErr) {
-      toast.error(rpcErr.message || 'Could not sync inventory line from ledger');
-    }
-  }
-
   function resetFormAfterNewStockExpenseSaved() {
     setVendorName('');
     setVendorDirectoryId(null);
@@ -275,35 +254,7 @@ export function ExpenseForm({
     setProductId(null);
     setProductPickerLabel(undefined);
     setIsStockPurchase(false);
-    setPendingStockLedgerSync(null);
     setError(null);
-  }
-
-  async function retryStockLedgerSync() {
-    if (!pendingStockLedgerSync || !businessId) return;
-    setSaving(true);
-    setError(null);
-    const supabase = getSupabaseClient();
-    const { productId, delta, unitCost } = pendingStockLedgerSync;
-    const { error: dErr } = await supabase.rpc('inventory_apply_delta_for_tenant', {
-      p_business_id: businessId,
-      p_product_id: productId,
-      p_delta: delta,
-    });
-    setSaving(false);
-    if (dErr) {
-      const msg =
-        dErr.message ||
-        'Stock could not be updated. Check Supabase migrations, then try again or edit this expense from the list.';
-      setError(msg);
-      toast.error(msg);
-      return;
-    }
-    await syncCostFromStockExpense(productId, unitCost);
-    await reconcileInventoryLineForProduct(productId);
-    toast.success('Stock updated — expense was already saved.');
-    resetFormAfterNewStockExpenseSaved();
-    await onSaved();
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -350,7 +301,7 @@ export function ExpenseForm({
         total_amount: totalAmount,
         payment_mode: paymentMode,
         notes: notesVal,
-        update_inventory: true,
+        update_inventory: false,
         category: productCategory,
         expense_tag_id: expenseTagId,
       };
@@ -371,7 +322,6 @@ export function ExpenseForm({
         }
         toast.success('Expense updated');
         await syncCostFromStockExpense(productId, u);
-        await reconcileInventoryLineForProduct(productId);
       } else {
         const { error: insErr } = await supabase.from('expenses').insert({
           business_id: businessId,
@@ -383,25 +333,9 @@ export function ExpenseForm({
           toast.error(insErr.message);
           return;
         }
-        // Ledger delta is applied here (not on AFTER INSERT trigger) so stock updates reliably via anon/PostgREST.
-        const { error: dErr } = await supabase.rpc('inventory_apply_delta_for_tenant', {
-          p_business_id: businessId,
-          p_product_id: productId,
-          p_delta: q,
-        });
-        if (dErr) {
-          const msg =
-            dErr.message ||
-            'Expense was saved, but stock was not updated. Use Retry stock update (same expense — no duplicate) or Dismiss.';
-          setError(msg);
-          toast.error(msg);
-          setPendingStockLedgerSync({ productId, delta: q, unitCost: u });
-        } else {
-          await syncCostFromStockExpense(productId, u);
-          await reconcileInventoryLineForProduct(productId);
-          toast.success('Expense added — stock updated');
-          resetFormAfterNewStockExpenseSaved();
-        }
+        await syncCostFromStockExpense(productId, u);
+        toast.success('Expense added');
+        resetFormAfterNewStockExpenseSaved();
       }
 
       await onSaved();
@@ -495,7 +429,7 @@ export function ExpenseForm({
                 <div className="space-y-0.5">
                   <p className="text-sm font-semibold text-foreground">Stock Purchase</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Turn on when this purchase adds stock for the selected product (required for inventory to update).
+                    Turn on to record a catalog product purchase and update that product&apos;s cost. Inventory counts stay manual.
                   </p>
                 </div>
                 <Switch
@@ -503,7 +437,6 @@ export function ExpenseForm({
                   onCheckedChange={(v) => {
                     setIsStockPurchase(v);
                     setError(null);
-                    setPendingStockLedgerSync(null);
                     if (v) {
                       setItemDescription('');
                       setNonInventoryAmount('');
@@ -685,34 +618,6 @@ export function ExpenseForm({
             </div>
           </CardContent>
         </Card>
-        {pendingStockLedgerSync && !editing ? (
-          <div className="space-y-3 rounded-xl border border-amber-200/90 bg-amber-50/90 p-4 text-sm dark:border-amber-900/60 dark:bg-amber-950/35">
-            <p className="font-medium text-foreground">Expense saved — stock update failed</p>
-            <p className="text-muted-foreground">
-              Retry applies the same quantity to inventory without creating another expense. Dismiss clears this form if
-              you will fix stock from the list instead.
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                type="button"
-                className="h-10 rounded-xl text-sm font-semibold md:h-11 md:text-base"
-                disabled={saving}
-                onClick={() => void retryStockLedgerSync()}
-              >
-                {saving ? 'Working…' : 'Retry stock update'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 rounded-xl text-sm md:h-11 md:text-base"
-                disabled={saving}
-                onClick={() => resetFormAfterNewStockExpenseSaved()}
-              >
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        ) : null}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-col gap-2">
           {editing && (
@@ -723,7 +628,7 @@ export function ExpenseForm({
           <Button
             type="submit"
             size="full"
-            disabled={saving || (!!pendingStockLedgerSync && !editing)}
+            disabled={saving}
             className="rounded-xl"
           >
             {saving ? 'Saving…' : editing ? 'Save changes' : 'Save expense'}

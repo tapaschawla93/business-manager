@@ -76,6 +76,9 @@ export default function InventoryPage() {
   /** For edit: prior unit cost — RPC sync only when cost changes (add always syncs when linked). */
   const [baselineUnitCost, setBaselineUnitCost] = useState<number | null>(null);
   const [deleteLineTargetId, setDeleteLineTargetId] = useState<string | null>(null);
+  const [countTarget, setCountTarget] = useState<InventoryItem | null>(null);
+  const [countValue, setCountValue] = useState('');
+  const [countSaving, setCountSaving] = useState(false);
   const [selectedInventoryIds, setSelectedInventoryIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
@@ -301,6 +304,7 @@ export default function InventoryPage() {
         unit_cost: cost,
         reorder_level: reorder,
         product_id: formProductId,
+        last_counted_at: new Date().toISOString(),
       };
       const { error: insErr } = await supabase.from('inventory_items').insert({
         business_id: businessId,
@@ -341,6 +345,7 @@ export default function InventoryPage() {
         unit_cost: cost,
         reorder_level: reorder,
         product_id: productId,
+        last_counted_at: new Date().toISOString(),
       };
 
       const { error: upErr } = await supabase
@@ -364,9 +369,51 @@ export default function InventoryPage() {
     await load();
   }
 
+  function openCount(row: InventoryItem) {
+    setCountTarget(row);
+    setCountValue(String(row.current_stock));
+  }
+
+  /** Manual count: sets current_stock and last_counted_at, and appends a stock_counts row. */
+  async function submitCount(e: FormEvent) {
+    e.preventDefault();
+    if (!businessId || !countTarget) return;
+    const qty = Number(countValue);
+    if (!Number.isFinite(qty) || qty < 0) {
+      toast.error('Count must be a number ≥ 0');
+      return;
+    }
+    const supabase = getSupabaseClient();
+    setCountSaving(true);
+    const countedAt = new Date().toISOString();
+    const { error: upErr } = await supabase
+      .from('inventory_items')
+      .update({ current_stock: qty, last_counted_at: countedAt })
+      .eq('id', countTarget.id)
+      .eq('business_id', businessId);
+    if (upErr) {
+      setCountSaving(false);
+      toast.error(upErr.message);
+      return;
+    }
+    const { error: logErr } = await supabase.from('inventory_stock_counts').insert({
+      business_id: businessId,
+      inventory_item_id: countTarget.id,
+      counted_qty: qty,
+      counted_at: countedAt,
+    });
+    setCountSaving(false);
+    if (logErr) {
+      toast.error(`Count saved. History row failed: ${logErr.message}`);
+    } else {
+      toast.success('Count updated');
+    }
+    setCountTarget(null);
+    await load();
+  }
+
   /**
-   * Deletes a manual inventory row without relying on `delete_inventory_item` RPC (works even if that
-   * migration was not applied). Pulls linked on-hand qty off the ledger first, then removes the row.
+   * Deletes a manual inventory row. Does not adjust any other stock ledger.
    */
   async function deleteInventoryLineById(id: string): Promise<string | null> {
     if (!businessId) return 'Missing business context';
@@ -376,18 +423,6 @@ export default function InventoryPage() {
     }
 
     const supabase = getSupabaseClient();
-    const pid = target.product_id;
-    const stock = Number(target.current_stock);
-    if (pid && Number.isFinite(stock) && stock > 0) {
-      const { error: dErr } = await supabase.rpc('inventory_apply_delta_for_tenant', {
-        p_business_id: businessId,
-        p_product_id: pid,
-        p_delta: -stock,
-      });
-      if (dErr) {
-        return dErr.message;
-      }
-    }
 
     const { error: delErr } = await supabase
       .from('inventory_items')
@@ -585,6 +620,7 @@ export default function InventoryPage() {
                   rows={visibleRows}
                   products={products}
                   onEdit={startEdit}
+                  onUpdateCount={openCount}
                   onDeleteLine={(row) => setDeleteLineTargetId(row.id)}
                   dimZeroStock={showZeroStock}
                 />
@@ -647,7 +683,21 @@ export default function InventoryPage() {
                                 }
                               />
                             </TableCell>
-                            <TableCell className="font-medium text-foreground">{r.name}</TableCell>
+                            <TableCell className="font-medium text-foreground">
+                              <div className="flex items-center gap-2">
+                                <span>{r.name}</span>
+                                {low ? (
+                                  <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">
+                                    Low
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              {r.last_counted_at ? (
+                                <div className="text-[11px] font-normal text-muted-foreground">
+                                  Counted {new Date(r.last_counted_at).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+                                </div>
+                              ) : null}
+                            </TableCell>
                             <TableCell className="text-sm text-muted-foreground">{r.unit}</TableCell>
                             <TableCell className="text-right tabular-nums">{r.current_stock}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatInrDisplay(Number(r.unit_cost))}</TableCell>
@@ -665,6 +715,15 @@ export default function InventoryPage() {
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-1">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-9"
+                                  onClick={() => openCount(r)}
+                                >
+                                  Update count
+                                </Button>
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -704,8 +763,7 @@ export default function InventoryPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete inventory line?</AlertDialogTitle>
             <AlertDialogDescription>
-              Removes this row and returns its on-hand quantity to the stock ledger for linked products. This cannot be
-              undone from the app.
+              Removes this inventory line. Sales and expenses are not changed. This cannot be undone from the app.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -725,7 +783,7 @@ export default function InventoryPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete selected inventory lines?</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete {selectedInventoryIds.size} selected inventory line(s). Linked stock ledger quantities are adjusted.
+              Delete {selectedInventoryIds.size} selected inventory line(s). Counts on other lines are not changed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -740,6 +798,38 @@ export default function InventoryPage() {
         </AlertDialogContent>
       </AlertDialog>
 
+      <Dialog open={countTarget !== null} onOpenChange={(open) => !open && setCountTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Update count</DialogTitle>
+            <DialogDescription>
+              Set the quantity on hand for {countTarget?.name ?? 'this line'}. This does not change sales or expenses.
+              {countTarget && isLowStock({ ...countTarget, current_stock: Number(countValue) })
+                ? ' This count is at or below the reorder level.'
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void submitCount(e)} className="space-y-4">
+            <div className="space-y-1">
+              <Label htmlFor="inventory-count">Quantity on hand</Label>
+              <Input
+                id="inventory-count"
+                inputMode="decimal"
+                value={countValue}
+                onChange={(e) => setCountValue(e.target.value)}
+                autoFocus
+              />
+              {countTarget?.reorder_level != null ? (
+                <p className="text-xs text-muted-foreground">Reorder level: {countTarget.reorder_level}</p>
+              ) : null}
+            </div>
+            <Button type="submit" disabled={countSaving} className="w-full">
+              {countSaving ? 'Saving…' : 'Save count'}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
         <DialogContent className="max-h-[min(90vh,720px)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -747,7 +837,7 @@ export default function InventoryPage() {
             <DialogDescription>
               {editingId
                 ? 'Update on-hand quantity and costs. The catalog product cannot be changed — add a new line if you need a different product.'
-                : 'Choose a product from your catalog. Units to Add increases on-hand stock for that product (new lines start from zero on this row).'}
+                : 'Choose a product from your catalog and enter the quantity you counted. Sales do not change this number.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void submitInventoryForm(e)} className="space-y-4">

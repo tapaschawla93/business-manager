@@ -18,6 +18,8 @@ export type CustomerListRow = {
   orderCount: number;
   totalSpent: number;
   lastOrderDate: string | null;
+  /** Sale tag labels seen on this customer's sales (event names use the same labels). */
+  eventLabels?: string[];
   /** When present, order history loads via these sale IDs (accurate after phone-normalized merge). */
   aggregatedSaleIds?: string[];
 };

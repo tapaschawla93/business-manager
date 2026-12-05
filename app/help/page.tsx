@@ -25,10 +25,37 @@ export default function HelpPage() {
               <li>Vendors</li>
               <li>
                 Sales (one row per sold line; <code className="rounded bg-muted px-1 text-xs">product_id</code> from backup
-                or <code className="rounded bg-muted px-1 text-xs">product_name</code> matching Products)
+                or <code className="rounded bg-muted px-1 text-xs">product_name</code> matching Products).{' '}
+                <code className="rounded bg-muted px-1 text-xs">sale_price</code> is the unit price. Dates are normalized
+                to YYYY-MM-DD.
               </li>
               <li>Expenses</li>
             </ol>
+            <p className="text-muted-foreground">
+              Past years of CSV data should be loaded in this order instead: Products, then tags (Settings, including
+              event names), Customers, Sales CSV, Expenses, and Inventory last. Sales and expenses do not change stock.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-foreground">Sales and expense CSV columns</h2>
+            <p className="text-muted-foreground">
+              Sales accepts a tag column named <code className="rounded bg-muted px-1 text-xs">tag</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">sale_tag</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">sale_tag_id</code>, or{' '}
+              <code className="rounded bg-muted px-1 text-xs">event</code> (label or uuid; blank uses the default tag,
+              which is General unless you changed it).{' '}
+              <code className="rounded bg-muted px-1 text-xs">total_amount</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">sale_amount</code>, and{' '}
+              <code className="rounded bg-muted px-1 text-xs">line_total</code> are the line total. If those are empty,{' '}
+              <code className="rounded bg-muted px-1 text-xs">sale_price</code> is the price for one unit, not the line
+              total. Expenses accept <code className="rounded bg-muted px-1 text-xs">expense_tag</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">expense_tag_id</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">tag</code>,{' '}
+              <code className="rounded bg-muted px-1 text-xs">sale_tag</code>, or{' '}
+              <code className="rounded bg-muted px-1 text-xs">event</code> the same way. Customer CSV phones still dedupe
+              on normalized digits.
+            </p>
           </section>
 
           <section className="space-y-2">

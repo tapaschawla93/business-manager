@@ -6,6 +6,27 @@ All notable changes to this project are documented here. Format loosely follows 
 
 ### Added
 
+- **Events (`/events`):** An event is a `sale_tags` row (`is_event`, `event_date`, `venue`, `notes`). The event **name is the tag label**. Adding an event reuses a case-insensitive existing tag and does not change `businesses.default_sale_tag_id`. Items sold call `save_sale` / `update_sale` / `archive_sale` with that tag. Costs are normal expenses with `expense_tag_id` set to that tag. `save_event_entries` plus nullable `sales.client_ref` / `expenses.client_ref` (unique per business) keeps a retry from inserting twice. Deletes confirm first.
+- **Customer search:** name, partial phone digits (`+91` and leading `0`), or event/tag label, plus an event dropdown.
+- **Inventory counts:** `inventory_items.last_counted_at` and `inventory_stock_counts`. Update count on `/inventory` sets the quantity and the timestamp. Low stock still uses `reorder_level`.
+- **CI:** `.github/workflows/ci.yml` runs `npm test` and `npm run build`.
+
+### Changed
+
+- **Inventory is standalone.** `save_sale`, `update_sale`, `archive_sale`, `archive_expense`, and `archive_product` no longer change stock (`p_skip_stock_check` and `p_reverse_inventory` stay in the signatures and are ignored). Sync triggers between `inventory` and `inventory_items`, and `expenses_sync_inventory`, are dropped. BOM rows stay as recipe data. `get_dashboard_kpis.inventory_value` still reads `inventory_items`.
+- **Dashboard Scope for an event** uses expenses tagged with that event instead of product COGS, so event costs are not added on top of `cost_price_snapshot`. All tags still sums every expense once. A non-event tag still uses COGS.
+- **Events and their entries sort newest first.** An event uses `event_date` when set, otherwise `created_at`. An entry uses its sale or expense date, then the event date, then `created_at`. All descending. The sales tag picker, expenses tag picker, dashboard Scope, and customer event filter use the same order, with the **General** tag pinned first and the business default labelled “(default)” (pinned second when it is not General).
+- **Non-event sales and purchases** use `businesses.default_sale_tag_id`. Signup already creates that tag with the label **General**. If the default is missing, the form and `save_sale` (`resolve_sale_tag_id`) use a tag whose label matches `general` without renaming it. Creating an event does not change the default. An event cannot be named General, and the General tag cannot be marked as an event (screen check plus `sale_tags_reject_general_event`).
+- **Bulk upload:** workbook sales normalize dates and pass `p_skip_stock_check`. Sales CSV `total_amount` / `sale_amount` / `line_total` are line totals; `sale_price` alone is the unit price. Tag aliases include `tag`, `sale_tag`, `sale_tag_id`, and `event`. Expenses accept the same kind of tag/event column.
+
+### Fixed
+
+- **`next build` on Products:** `filteredProducts` was listed in an effect dependency before its `useMemo`.
+
+## [Unreleased — previous notes]
+
+### Added
+
 - **Admin approval for new business signups:** Sign-up now creates a pending `signup_requests` row and emails the administrator with one-click **Approve** / **Reject** links. Requests expire after 48 hours; rejected/expired requests must be re-submitted. Team-member invite flow remains direct-to-member.
 - **Team invitations + members:** Owner-only email invite flow with max **3 pending invites** (`business_invitations` + RPCs `create_business_invitation`, `list_business_pending_invitations`, `list_business_members`, `revoke_business_invitation`, `remove_business_member`, `accept_business_invitation_for_current_user`). Settings now includes a Team Members card to invite/revoke/remove.
 - **Help (`/help`):** Static import/backup guide — workbook sheet order for **Restore**, links to modules for per-sheet CSV, backup vs CSV scope. Shell nav **Help** (`lib/nav.ts`).

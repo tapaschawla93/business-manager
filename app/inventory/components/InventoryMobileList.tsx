@@ -25,7 +25,9 @@ type Props = {
   products: Product[];
   /** Opens the inventory dialog (link product, stub, stock, cost). */
   onEdit: (row: InventoryItem) => void;
-  /** Parent confirms delete: ledger delta + row delete (see inventory page). */
+  /** Manual count: sets current_stock and last_counted_at. */
+  onUpdateCount: (row: InventoryItem) => void;
+  /** Parent confirms delete. */
   onDeleteLine: (row: InventoryItem) => void;
   /** When true, zero on-hand rows use a muted / warning surface (toggle “Show zero stock”). */
   dimZeroStock?: boolean;
@@ -35,7 +37,7 @@ type Props = {
  * Collapsed: catalog name · variant · category when linked; otherwise line name · — · — plus “Add to catalog”.
  * Expanded: stock, costs, unit, reorder, line name.
  */
-export function InventoryMobileList({ rows, products, onEdit, onDeleteLine, dimZeroStock }: Props) {
+export function InventoryMobileList({ rows, products, onEdit, onUpdateCount, onDeleteLine, dimZeroStock }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -124,6 +126,7 @@ export function InventoryMobileList({ rows, products, onEdit, onDeleteLine, dimZ
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuItem onSelect={() => onEdit(r)}>Edit</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onUpdateCount(r)}>Update count</DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                       onSelect={() => onDeleteLine(r)}

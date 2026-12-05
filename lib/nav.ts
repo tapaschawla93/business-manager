@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   CircleHelp,
   LayoutDashboard,
   Package2,
@@ -15,6 +16,7 @@ export const MAIN_NAV_ITEMS: ReadonlyArray<{ href: string; label: string; Icon: 
   { href: '/', label: 'Dashboard', Icon: LayoutDashboard },
   { href: '/products', label: 'Products', Icon: Package2 },
   { href: '/sales', label: 'Sales', Icon: ShoppingCart },
+  { href: '/events', label: 'Events', Icon: CalendarDays },
   { href: '/expenses', label: 'Expenses', Icon: Wallet },
   { href: '/customers', label: 'Customers', Icon: Users },
   { href: '/vendors', label: 'Vendors', Icon: Truck },

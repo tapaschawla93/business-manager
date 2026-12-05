@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customerPhoneDedupeKey, normalizePhoneDigits } from '@/lib/queries/customers';
+import { customerMatchesQuery, customerPhoneDedupeKey, normalizePhoneDigits } from '@/lib/queries/customers';
 
 describe('normalizePhoneDigits', () => {
   it('strips non-digits and merges +91 / local 10-digit', () => {
@@ -29,5 +29,27 @@ describe('customerPhoneDedupeKey', () => {
 
   it('falls back to trimmed raw when normalization fails (short codes)', () => {
     expect(customerPhoneDedupeKey('  12345  ')).toBe('12345');
+  });
+});
+
+describe('customerMatchesQuery', () => {
+  const row = {
+    name: 'Anita Sharma',
+    phone: '+91 98765 43210',
+    eventLabels: ['Wedding Fair'],
+  };
+
+  it('matches name, partial phone digits, and event label', () => {
+    expect(customerMatchesQuery(row, '')).toBe(true);
+    expect(customerMatchesQuery(row, 'anita')).toBe(true);
+    expect(customerMatchesQuery(row, '98765')).toBe(true);
+    expect(customerMatchesQuery(row, '+91 98765')).toBe(true);
+    expect(customerMatchesQuery(row, '09876543210')).toBe(true);
+    expect(customerMatchesQuery(row, 'wedding')).toBe(true);
+  });
+
+  it('does not match an unrelated query', () => {
+    expect(customerMatchesQuery(row, 'mehta')).toBe(false);
+    expect(customerMatchesQuery(row, '111')).toBe(false);
   });
 });

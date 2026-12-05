@@ -15,11 +15,6 @@ import { Separator } from '@/components/ui/separator';
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { ProductPicker } from './ProductPicker';
 import { ProductLineRow, type LineDraft } from './ProductLineRow';
-import { fetchStockByProductId } from '@/lib/queries/inventory';
-import {
-  fetchComponentShortfallsForLines,
-  fetchProductComponentCounts,
-} from '@/lib/queries/saleComponentHints';
 import type { Customer } from '@/lib/types/customer';
 import type { SaleListRow } from '@/lib/queries/salesList';
 import { fetchCustomersList } from '@/lib/queries/customers';
@@ -29,6 +24,7 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  pickBusinessDefaultTagId,
 } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 
@@ -130,9 +126,6 @@ export function SalesForm({
   const [paymentMode, setPaymentMode] = useState<'cash' | 'online'>('cash');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
-  const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
-  /** `product_components` row counts per product for BOM hints (prd.v3.5.2). */
-  const [componentCountByProductId, setComponentCountByProductId] = useState<Record<string, number>>({});
   const [savedCustomers, setSavedCustomers] = useState<Pick<Customer, 'id' | 'name' | 'phone' | 'address'>[]>([]);
   /** Shown on CustomerPicker trigger after a saved row is chosen (prd.v3.5.4). */
   const [customerPickDisplay, setCustomerPickDisplay] = useState<string | null>(null);
@@ -222,51 +215,17 @@ export function SalesForm({
     };
   }, []);
 
-  /** New sale: default tag; edit: row tag. */
+  /** New sale: business default (General unless changed). Edit: the sale's own tag. */
   useEffect(() => {
     if (editSale) {
       const id = editSale.sale.sale_tag_id;
-      setSaleTagId(id && id.length > 0 ? id : null);
-      return;
+      if (id && id.length > 0) {
+        setSaleTagId(id);
+        return;
+      }
     }
-    const fallback =
-      defaultSaleTagId && saleTags.some((t) => t.id === defaultSaleTagId)
-        ? defaultSaleTagId
-        : saleTags[0]?.id ?? null;
-    setSaleTagId(fallback);
+    setSaleTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
   }, [editSale?.sale.id, defaultSaleTagId, saleTags, editSale]);
-
-  const productIdsOnLines = useMemo(
-    () => [...new Set(lines.map((l) => l.productId).filter((id): id is string => Boolean(id)))],
-    [lines],
-  );
-
-  useEffect(() => {
-    if (productIdsOnLines.length === 0) {
-      setComponentCountByProductId({});
-      return;
-    }
-    let cancelled = false;
-    const supabase = getSupabaseClient();
-    void (async () => {
-      const { data, error: err } = await fetchProductComponentCounts(supabase, productIdsOnLines);
-      if (cancelled || err || !data) return;
-      setComponentCountByProductId(data);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [productIdsOnLines]);
-
-  const refreshStock = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    const { data, error: err } = await fetchStockByProductId(supabase);
-    if (!err && data) setStockByProduct(data);
-  }, []);
-
-  useEffect(() => {
-    void refreshStock();
-  }, [refreshStock]);
 
   /** Prefill when editing an existing sale (waits for product list). */
   useEffect(() => {
@@ -311,16 +270,6 @@ export function SalesForm({
     );
   }, [editSale, products]);
 
-  useEffect(() => {
-    setLines((prev) =>
-      prev.map((l) => {
-        if (!l.productId) return { ...l, stockOnHand: null };
-        const v = stockByProduct[l.productId];
-        return { ...l, stockOnHand: v !== undefined ? v : 0 };
-      }),
-    );
-  }, [stockByProduct]);
-
   const previewTotals = useMemo(() => {
     let amount = 0;
     let cost = 0;
@@ -357,7 +306,6 @@ export function SalesForm({
   }
 
   function onPickProduct(localId: string, p: Product) {
-    const onHand = stockByProduct[p.id];
     setLines((prev) =>
       prev.map((l) =>
         l.localId === localId
@@ -369,7 +317,7 @@ export function SalesForm({
               salePrice: String(p.mrp),
               mrpPreview: Number(p.mrp),
               costPreview: Number(p.cost_price),
-              stockOnHand: onHand !== undefined ? onHand : null,
+              stockOnHand: null,
             }
           : l,
       ),
@@ -407,29 +355,6 @@ export function SalesForm({
     try {
       const supabase = getSupabaseClient();
 
-      const { data: bomCounts } = await fetchProductComponentCounts(
-        supabase,
-        payload.map((p) => p.product_id),
-      );
-      const noBomNames = payload
-        .filter((p) => (bomCounts?.[p.product_id] ?? 0) === 0)
-        .map((p) => products.find((x) => x.id === p.product_id)?.name ?? 'Product');
-      const distinctNoBom = [...new Set(noBomNames)];
-      if (distinctNoBom.length > 0) {
-        toast.warning(
-          `No bill of materials for: ${distinctNoBom.join(', ')}. This sale will only reduce finished-goods catalog stock — not separate component lines on Inventory. Map parts under Products → “Bill of materials (assembly)” for this SKU, then Save.`,
-        );
-      }
-
-      const { data: shortfalls, error: shortfallErr } = await fetchComponentShortfallsForLines(supabase, payload);
-      if (!shortfallErr && shortfalls && shortfalls.length > 0) {
-        toast.warning(
-          `Component stock may be insufficient — save may fail: ${shortfalls
-            .map((s) => `${s.inventoryItemName} (need ${s.needed}, have ${s.available})`)
-            .join('; ')}`,
-        );
-      }
-
       const baseArgs = {
         p_date: date,
         p_customer_name: customerName.trim() === '' ? null : customerName.trim(),
@@ -459,11 +384,6 @@ export function SalesForm({
             ? `Sale updated. Amount ${formatInrDisplay(row.total_amount)} · Profit ${formatInrDisplay(row.total_profit)}`
             : `Sale saved. Amount ${formatInrDisplay(row.total_amount)} · Profit ${formatInrDisplay(row.total_profit)}`,
         );
-        if (distinctNoBom.length > 0) {
-          toast.message('Component inventory unchanged', {
-            description: `${distinctNoBom.join(', ')} — no BOM is saved for those SKUs, so raw lines were not reduced. Add a bill of materials on Products if sales should consume parts.`,
-          });
-        }
       } else {
         toast.warning(
           'Saved, but the server response could not be read. Confirm under Settings → Export sales.',
@@ -479,7 +399,6 @@ export function SalesForm({
         setLines([emptyLine()]);
       }
       void loadProducts();
-      void refreshStock();
       onSaved?.();
     } finally {
       submitInFlightRef.current = false;
@@ -509,11 +428,6 @@ export function SalesForm({
                   line={line}
                   onChange={(next) => setLine(line.localId, next)}
                   onRemove={() => removeLine(line.localId)}
-                  componentRowCount={
-                    line.productId
-                      ? (componentCountByProductId[line.productId] ?? null)
-                      : null
-                  }
                 />
                 {idx < lines.length - 1 && <Separator className="my-3" />}
               </div>

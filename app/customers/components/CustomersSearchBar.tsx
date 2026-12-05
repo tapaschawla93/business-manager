@@ -12,7 +12,7 @@ export function CustomersSearchBar({ value, onChange }: Props) {
     <Input
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder="Search by customer name..."
+      placeholder="Search name, phone, or event..."
       className="h-10 rounded-xl text-sm md:h-11 md:text-base"
     />
   );

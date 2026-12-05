@@ -11,10 +11,11 @@ import { downloadCsv, rowsToCsv } from '@/lib/exportCsv';
 import {
   buildImportIssuesCsv,
   getNullableString,
-  getRequiredNumber,
   getString,
+  getStringByAliases,
   normalizeDateYmd,
   parseCsv,
+  saleCsvUnitPrice,
   type ImportIssue,
 } from '@/lib/importCsv';
 import {
@@ -52,25 +53,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { archiveSaleWithClientFallback } from '@/lib/archiveSale';
-import { fetchDefaultSaleTagId } from '@/lib/queries/saleTags';
+import { fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function normalizeHeaderKey(key: string): string {
-  return key.trim().toLowerCase().replace(/\s+/g, '_');
-}
-
-function getStringByAliases(row: Record<string, string>, aliases: string[]): string {
-  const normalizedEntries = Object.entries(row).map(([k, v]) => [normalizeHeaderKey(k), v] as const);
-  for (const alias of aliases) {
-    const target = normalizeHeaderKey(alias);
-    const hit = normalizedEntries.find(([k]) => k === target);
-    if (hit) return String(hit[1] ?? '').trim();
-  }
-  return '';
-}
 
 function parseCsvNumberFlexible(raw: string): number | null {
   const cleaned = raw.replace(/[\s,]/g, '').trim();
@@ -256,7 +243,7 @@ export default function SalesPage() {
     const tagList = (tagRows ?? []) as { id: string; label: string }[];
     function resolveImportTag(raw: string): string | null {
       const s = raw.trim();
-      if (!s) return defaultTagId ?? null;
+      if (!s) return pickBusinessDefaultTagId(tagList, defaultTagId);
       if (tagList.some((t) => t.id === s)) return s;
       const lower = s.toLowerCase();
       const hit = tagList.find((t) => t.label.trim().toLowerCase() === lower);
@@ -286,7 +273,7 @@ export default function SalesPage() {
       const date = normalizeDateYmd(dateRaw);
       const paymentMode = normalizePaymentMode(getStringByAliases(r, ['payment_mode', 'payment mode']));
       const saleTypeRaw = getString(r, 'sale_type').toUpperCase();
-      const tagRaw = getString(r, 'tag');
+      const tagRaw = getStringByAliases(r, ['tag', 'sale_tag', 'sale_tag_id', 'event']);
       const resolvedTagId = resolveImportTag(tagRaw);
       const lookupStr = getStringByAliases(r, ['product_lookup', 'product_name', 'product']);
       const variantStr = getStringByAliases(r, ['variant', 'product_variant']);
@@ -304,15 +291,20 @@ export default function SalesPage() {
           ? productIdRaw
           : resolvedVariantFirst.productId ?? resolvedGeneral.productId;
       const qty = parseCsvNumberFlexible(getStringByAliases(r, ['quantity', 'qty']));
-      const totalAmount =
-        getRequiredNumber(r, 'total_amount') ??
-        getRequiredNumber(r, 'sale_amount') ??
-        getRequiredNumber(r, 'line_total') ??
-        getRequiredNumber(r, 'sale_price');
-      // CSV import uses line totals; convert to unit price for RPC storage.
-      const effectiveTotalAmount = totalAmount;
-      const effectiveUnitPrice =
-        qty !== null && qty > 0 && effectiveTotalAmount !== null ? effectiveTotalAmount / qty : null;
+      const totalAmount = parseCsvNumberFlexible(getStringByAliases(r, ['total_amount']));
+      const saleAmount = parseCsvNumberFlexible(getStringByAliases(r, ['sale_amount']));
+      const lineTotal = parseCsvNumberFlexible(getStringByAliases(r, ['line_total']));
+      const unitSalePrice = parseCsvNumberFlexible(getStringByAliases(r, ['sale_price']));
+      // total_amount / sale_amount / line_total are line totals. sale_price alone is the unit price.
+      const effectiveUnitPrice = saleCsvUnitPrice({
+        quantity: qty,
+        totalAmount,
+        saleAmount,
+        lineTotal,
+        salePrice: unitSalePrice,
+      });
+      const effectiveTotalAmount =
+        totalAmount ?? saleAmount ?? lineTotal ?? (unitSalePrice !== null && qty !== null ? unitSalePrice * qty : null);
 
       if (!ref) issues.push({ row: rowNo, field: 'sale_ref', message: 'required' });
       if (!date) issues.push({ row: rowNo, field: 'date', message: 'invalid date (use YYYY-MM-DD or DD/MM/YYYY)' });

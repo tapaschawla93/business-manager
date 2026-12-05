@@ -41,6 +41,7 @@ import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { CustomerListRow, CustomerOrderHistoryRow } from '@/lib/types/customer';
 import {
+  customerMatchesQuery,
   customerPhoneDedupeKey,
   fetchCustomerOrderHistory,
   fetchCustomersList,
@@ -51,12 +52,18 @@ import { CustomersTable } from './components/CustomersTable';
 import { CustomersMobileList } from './components/CustomersMobileList';
 import { CustomerDetailDialog } from './components/CustomerDetailDialog';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
+import { sortTagsForMenus } from '@/lib/events/sortEvents';
+import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
+import type { SaleTag } from '@/lib/types/saleTag';
 
 export default function CustomersPage() {
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
   const [rows, setRows] = useState<CustomerListRow[]>([]);
+  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
+  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [eventFilter, setEventFilter] = useState('');
   const [repeatOnly, setRepeatOnly] = useState(false);
   const [selected, setSelected] = useState<CustomerListRow | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -72,12 +79,20 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
     setLoading(true);
-    const { data, error } = await fetchCustomersList(supabase);
+    const [{ data, error }, tagsRes, defRes] = await Promise.all([
+      fetchCustomersList(supabase),
+      fetchSaleTags(supabase),
+      fetchDefaultSaleTagId(supabase),
+    ]);
     setLoading(false);
     if (error) {
       toast.error(error.message);
       return;
     }
+    if (tagsRes.error) toast.error(tagsRes.error.message);
+    if (defRes.error) toast.error(defRes.error.message);
+    setSaleTags(tagsRes.data ?? []);
+    setDefaultSaleTagId(defRes.data);
     setRows(data ?? []);
   }, []);
 
@@ -86,14 +101,28 @@ export default function CustomersPage() {
     void load();
   }, [session.kind, load]);
 
+  const eventOptions = useMemo(() => {
+    const used = new Set<string>();
+    for (const r of rows) {
+      for (const label of r.eventLabels ?? []) used.add(label);
+    }
+    const known = sortTagsForMenus(
+      saleTags.filter((t) => used.has(t.label)),
+      defaultSaleTagId,
+    );
+    const knownLabels = new Set(known.map((t) => t.label));
+    const rest = [...used].filter((label) => !knownLabels.has(label)).sort((a, b) => a.localeCompare(b));
+    return [...known.map((t) => t.label), ...rest];
+  }, [rows, saleTags, defaultSaleTagId]);
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const nameMatch = q === '' || r.name.toLowerCase().includes(q);
+      const textMatch = customerMatchesQuery(r, search);
+      const eventMatch = !eventFilter || (r.eventLabels ?? []).includes(eventFilter);
       const repeatMatch = !repeatOnly || r.orderCount >= 2;
-      return nameMatch && repeatMatch;
+      return textMatch && eventMatch && repeatMatch;
     });
-  }, [rows, search, repeatOnly]);
+  }, [rows, search, eventFilter, repeatOnly]);
 
   useEffect(() => {
     const visible = new Set(filtered.map((r) => r.customerId).filter((id): id is string => !!id));
@@ -340,6 +369,25 @@ export default function CustomersPage() {
         <CardContent className="space-y-4 p-4 md:p-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <CustomersSearchBar value={search} onChange={setSearch} />
+            <select
+              aria-label="Filter by event"
+              className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-sm md:h-11 md:w-56 md:text-base"
+              value={eventFilter}
+              onChange={(e) => setEventFilter(e.target.value)}
+            >
+              <option value="">All events</option>
+              {eventOptions.map((label) => {
+                const isDefault =
+                  !!defaultSaleTagId &&
+                  saleTags.some((t) => t.id === defaultSaleTagId && t.label === label);
+                return (
+                  <option key={label} value={label}>
+                    {label}
+                    {isDefault ? ' (default)' : ''}
+                  </option>
+                );
+              })}
+            </select>
             <RepeatCustomerToggle checked={repeatOnly} onChange={setRepeatOnly} />
           </div>
           {loading ? (

@@ -66,6 +66,42 @@ export function getString(row: CsvRow, key: string): string {
   return (row[key] ?? '').trim();
 }
 
+function normalizeHeaderKey(key: string): string {
+  return key.trim().toLowerCase().replace(/\s+/g, '_');
+}
+
+/** First matching header, compared case-insensitively with spaces treated as underscores. */
+export function getStringByAliases(row: CsvRow, aliases: string[]): string {
+  const normalizedEntries = Object.entries(row).map(([k, v]) => [normalizeHeaderKey(k), v] as const);
+  for (const alias of aliases) {
+    const target = normalizeHeaderKey(alias);
+    const hit = normalizedEntries.find(([k]) => k === target);
+    if (hit) return String(hit[1] ?? '').trim();
+  }
+  return '';
+}
+
+/**
+ * Sales CSV money columns.
+ * `total_amount`, `sale_amount`, and `line_total` are the line total (divided by quantity to get the unit price stored by save_sale).
+ * `sale_price` is the unit price when no line-total column is present (the rule from commit d79ad55).
+ * A later change treated `sale_price` as a line total as well, which halved or worse any old unit-price sheet.
+ */
+export function saleCsvUnitPrice(input: {
+  quantity: number | null;
+  totalAmount: number | null;
+  saleAmount: number | null;
+  lineTotal: number | null;
+  salePrice: number | null;
+}): number | null {
+  const qty = input.quantity;
+  if (qty === null || !(qty > 0)) return null;
+  const explicitTotal = input.totalAmount ?? input.saleAmount ?? input.lineTotal;
+  if (explicitTotal !== null) return explicitTotal / qty;
+  if (input.salePrice !== null) return input.salePrice;
+  return null;
+}
+
 export function getNullableString(row: CsvRow, key: string): string | null {
   const v = getString(row, key);
   return v === '' ? null : v;

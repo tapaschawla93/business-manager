@@ -8,9 +8,12 @@ import {
   createSaleTag,
   fetchDefaultSaleTagId,
   fetchSaleTags,
+  GENERAL_EVENT_NAME_ERROR,
   renameSaleTag,
   updateBusinessDefaultSaleTag,
+  updateSaleTagEvent,
 } from '@/lib/queries/saleTags';
+import { isGeneralTagLabel } from '@/lib/events/sortEvents';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -78,6 +81,11 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
   }
 
   async function handleRename(tagId: string, label: string): Promise<boolean> {
+    const tag = tags.find((t) => t.id === tagId);
+    if (tag?.is_event && isGeneralTagLabel(label)) {
+      toast.error(GENERAL_EVENT_NAME_ERROR);
+      return false;
+    }
     setBusy(true);
     const supabase = getSupabaseClient();
     const { error } = await renameSaleTag(supabase, tagId, label);
@@ -89,6 +97,27 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
     toast.success('Tag renamed');
     await refresh();
     return true;
+  }
+
+  async function saveEvent(
+    tagId: string,
+    patch: { is_event: boolean; event_date?: string | null; venue?: string | null; notes?: string | null },
+  ) {
+    const tag = tags.find((t) => t.id === tagId);
+    if (patch.is_event && isGeneralTagLabel(tag?.label)) {
+      toast.error(GENERAL_EVENT_NAME_ERROR);
+      return;
+    }
+    setBusy(true);
+    const supabase = getSupabaseClient();
+    const { error } = await updateSaleTagEvent(supabase, tagId, patch);
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(patch.is_event ? 'Event details saved' : 'Tag is no longer an event');
+    await refresh();
   }
 
   async function handleArchive(tagId: string) {
@@ -122,7 +151,8 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
         <CardTitle className="text-lg">Sale &amp; expense tags</CardTitle>
         <CardDescription>
           Tags classify revenue and spend. New sales and expenses default to the tag marked{' '}
-          <span className="font-medium text-foreground">Default</span>. Dashboard can filter KPIs by tag.
+          <span className="font-medium text-foreground">Default</span> (General, unless you change it). Marking a tag
+          as an event does not change that default. Dashboard Scope lists every tag by name.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -154,6 +184,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
               onSetDefault={() => void handleSetDefault(t.id)}
               onRename={(label) => handleRename(t.id, label)}
               onArchive={() => void handleArchive(t.id)}
+              onSaveEvent={(patch) => saveEvent(t.id, patch)}
             />
           ))}
         </ul>
@@ -169,6 +200,7 @@ function TagRow({
   onSetDefault,
   onRename,
   onArchive,
+  onSaveEvent,
 }: {
   tag: SaleTag;
   isDefault: boolean;
@@ -176,16 +208,28 @@ function TagRow({
   onSetDefault: () => void;
   onRename: (label: string) => Promise<boolean>;
   onArchive: () => void;
+  onSaveEvent: (patch: {
+    is_event: boolean;
+    event_date?: string | null;
+    venue?: string | null;
+    notes?: string | null;
+  }) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(tag.label);
+  const [eventDate, setEventDate] = useState(tag.event_date ?? '');
+  const [venue, setVenue] = useState(tag.venue ?? '');
+  const [notes, setNotes] = useState(tag.notes ?? '');
 
   useEffect(() => {
     setLabel(tag.label);
-  }, [tag.label]);
+    setEventDate(tag.event_date ?? '');
+    setVenue(tag.venue ?? '');
+    setNotes(tag.notes ?? '');
+  }, [tag.label, tag.event_date, tag.venue, tag.notes, tag.is_event]);
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/10 p-3 sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/10 p-3">
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
         {editing ? (
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
@@ -222,6 +266,11 @@ function TagRow({
                 Default
               </Badge>
             ) : null}
+            {tag.is_event ? (
+              <Badge variant="outline" className="shrink-0 text-[10px]">
+                Event
+              </Badge>
+            ) : null}
           </div>
         )}
       </div>
@@ -235,9 +284,44 @@ function TagRow({
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
             Rename
           </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void onSaveEvent({
+                is_event: !tag.is_event,
+                event_date: eventDate || null,
+                venue,
+                notes,
+              })
+            }
+          >
+            {tag.is_event ? 'Unmark event' : 'Mark as event'}
+          </Button>
           <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={onArchive}>
             Delete
           </Button>
+        </div>
+      ) : null}
+      {tag.is_event && !editing ? (
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} disabled={busy} aria-label="Event date" />
+          <Input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Venue" disabled={busy} />
+          <div className="flex gap-2">
+            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes" disabled={busy} />
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                void onSaveEvent({ is_event: true, event_date: eventDate || null, venue, notes })
+              }
+            >
+              Save
+            </Button>
+          </div>
         </div>
       ) : null}
     </li>

@@ -85,7 +85,12 @@ export function CustomersTable({
                   <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="font-medium">{row.name}</TableCell>
+              <TableCell className="font-medium">
+                <div>{row.name}</div>
+                {row.eventLabels && row.eventLabels.length > 0 ? (
+                  <div className="text-[11px] font-normal text-muted-foreground">{row.eventLabels.join(', ')}</div>
+                ) : null}
+              </TableCell>
               <TableCell>{row.phone ?? '-'}</TableCell>
               <TableCell>{row.orderCount}</TableCell>
               <TableCell>{formatInrDisplay(row.totalSpent)}</TableCell>

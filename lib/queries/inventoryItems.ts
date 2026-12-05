@@ -3,7 +3,7 @@ import type { InventoryItem } from '@/lib/types/inventoryItem';
 
 /** Matches `.select()` — avoid `*` so schema drift is visible in one place. */
 export const INVENTORY_ITEM_COLUMNS =
-  'id, business_id, name, unit, current_stock, unit_cost, reorder_level, product_id, created_at, updated_at';
+  'id, business_id, name, unit, current_stock, unit_cost, reorder_level, product_id, last_counted_at, created_at, updated_at';
 
 /** Raw row from PostgREST (numeric columns may arrive as string). */
 type InventoryItemRow = {
@@ -15,6 +15,7 @@ type InventoryItemRow = {
   unit_cost: string | number;
   reorder_level: string | number | null;
   product_id: string | null;
+  last_counted_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -30,6 +31,7 @@ function mapInventoryItem(row: InventoryItemRow): InventoryItem {
     unit_cost: Number(row.unit_cost),
     reorder_level: reorder == null || reorder === '' ? null : Number(reorder),
     product_id: row.product_id,
+    last_counted_at: row.last_counted_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

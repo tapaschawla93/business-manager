@@ -7,14 +7,15 @@ export type InventoryProductRow = Product & {
 };
 
 /**
- * Active products with on-hand quantity (0 when no inventory row) and extension value at catalog cost.
+ * Active products with on-hand quantity from `inventory_items` (0 when that product has no line).
+ * The Inventory page itself loads `inventory_items` via `fetchInventoryItems`.
  */
 export async function fetchInventoryOverview(
   supabase: SupabaseClient,
   options?: { businessId?: string },
 ): Promise<{ data: InventoryProductRow[] | null; error: Error | null }> {
   let pq = supabase.from('products').select('*').is('deleted_at', null).order('name', { ascending: true });
-  let iq = supabase.from('inventory').select('product_id, quantity_on_hand');
+  let iq = supabase.from('inventory_items').select('product_id, current_stock, unit_cost');
 
   if (options?.businessId) {
     pq = pq.eq('business_id', options.businessId);
@@ -31,15 +32,18 @@ export async function fetchInventoryOverview(
   }
 
   const qtyByProduct = new Map<string, number>();
+  const costByProduct = new Map<string, number>();
   for (const row of ir.data ?? []) {
-    const r = row as { product_id: string; quantity_on_hand: number };
-    qtyByProduct.set(r.product_id, Number(r.quantity_on_hand));
+    const r = row as { product_id: string | null; current_stock: number; unit_cost: number };
+    if (!r.product_id) continue;
+    qtyByProduct.set(r.product_id, Number(r.current_stock));
+    costByProduct.set(r.product_id, Number(r.unit_cost));
   }
 
   const products = (pr.data ?? []) as Product[];
   const mapped: InventoryProductRow[] = products.map((p) => {
     const qoh = qtyByProduct.get(p.id) ?? 0;
-    const cost = Number(p.cost_price);
+    const cost = costByProduct.get(p.id) ?? Number(p.cost_price);
     const value = Number.isFinite(qoh) && Number.isFinite(cost) ? Math.round(qoh * cost * 100) / 100 : 0;
     return {
       ...p,
@@ -51,11 +55,14 @@ export async function fetchInventoryOverview(
   return { data: mapped, error: null };
 }
 
-/** Map product id → quantity on hand for sales hints. */
+/** Map product id → manual `inventory_items.current_stock` (linked lines only). */
 export async function fetchStockByProductId(
   supabase: SupabaseClient,
 ): Promise<{ data: Record<string, number> | null; error: Error | null }> {
-  const { data, error } = await supabase.from('inventory').select('product_id, quantity_on_hand');
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .select('product_id, current_stock')
+    .not('product_id', 'is', null);
 
   if (error) {
     return { data: null, error: new Error(error.message) };
@@ -63,8 +70,9 @@ export async function fetchStockByProductId(
 
   const map: Record<string, number> = {};
   for (const row of data ?? []) {
-    const r = row as { product_id: string; quantity_on_hand: number };
-    map[r.product_id] = Number(r.quantity_on_hand);
+    const r = row as { product_id: string | null; current_stock: number };
+    if (!r.product_id) continue;
+    map[r.product_id] = Number(r.current_stock);
   }
   return { data: map, error: null };
 }

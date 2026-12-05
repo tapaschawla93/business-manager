@@ -18,8 +18,10 @@ export function defaultDashboardYtdRange(): DashboardDateRange {
 export type DashboardKPIs = {
   total_revenue: number;
   /**
-   * When dashboard scope is **All tags**, operating expenses in range.
-   * When a **single sale tag** is selected, **COGS**: sum of `quantity × cost_price_snapshot` on lines for sales in that tag (still returned as `total_expenses` for RPC shape).
+   * All tags: operating expenses in range (each expense once, including event-tagged rows).
+   * Single non-event tag: COGS (`quantity × cost_price_snapshot`) for sales in that tag.
+   * Single event tag (`sale_tags.is_event`): expenses whose `expense_tag_id` is that tag, not COGS,
+   * so event cost rows are not added on top of product cost snapshots.
    */
   total_expenses: number;
   /** Sum of `inventory_items.current_stock × unit_cost` for the tenant (point-in-time; not range-filtered). */
@@ -66,7 +68,7 @@ export type MonthlyPerformanceRow = {
   month: number;
   year: number;
   revenue: number;
-  /** Operating expenses per month (All tags) or monthly COGS for the scoped tag. */
+  /** All tags: expenses. Non-event tag: COGS. Event tag: expenses tagged to that event. */
   expenses: number;
   profit: number;
 };

@@ -13,6 +13,10 @@ const IMPORT_HELP_AOA: string[][] = [
   [''],
   ['Sale Items sheet — column sale_id:'],
   ['Must be the existing sale UUID from the database (e.g. from a backup export), not ORD-… or IMPORT-… labels. Sale Items are not imported by bulk upload.'],
+  [''],
+  ['Sales.sale_price is the price for one unit. Dates may be YYYY-MM-DD or DD/MM/YYYY.'],
+  ['Sales.sale_tag_id may be a tag label (including an event name), a uuid, or empty to use the business default (General unless you changed it).'],
+  ['Leave inventory until after products, tags, customers, sales, and expenses. Sales do not change stock.'],
 ];
 
 export function downloadTemplateWorkbook(): void {
