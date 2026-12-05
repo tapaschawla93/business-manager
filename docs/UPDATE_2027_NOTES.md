@@ -17,14 +17,17 @@ Apply these after the migrations already on the project, in this order:
 3. `supabase/migrations/20261204140000_events.sql`
 4. `supabase/migrations/20261204150000_ensure_general_sale_tag.sql`
 5. `supabase/migrations/20261204160000_reject_general_event.sql`
+6. `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql`
+
+A fresh empty project also needs `supabase/migrations/20250301000000_baseline_businesses_profiles.sql`, which already sits before the first historical file. See `docs/fresh-database.md`. Do not load `schema.sql` and then replay migrations.
 
 `supabase/schema.sql` matches this end state for a new database. Do not apply `schema.sql` on top of a database that already ran the older migrations.
 
-After the SQL is applied, reload the PostgREST schema cache if new RPCs do not appear (`save_event_entries`, `normalize_phone_digits`, `resolve_sale_tag_id`).
+After the SQL is applied, reload the PostgREST schema cache if new RPCs do not appear (`save_event_entries`, `normalize_phone_digits`, `resolve_sale_tag_id`, `delete_sale_tag`).
 
 ### What must be applied before deploying the app
 
-All five files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime. The fifth file is the database rule that rejects an event named General; the screen checks the same rule before saving.
+All six files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime. The fifth file rejects an event named General. The sixth file normalises Unicode spaces in that check and adds `delete_sale_tag`, which the Events and Settings screens call when a tag or event is deleted.
 
 ## Inventory
 

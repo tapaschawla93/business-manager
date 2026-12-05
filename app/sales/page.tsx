@@ -53,7 +53,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { archiveSaleWithClientFallback } from '@/lib/archiveSale';
-import { fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import { assignSaleTag, fetchDefaultSaleTagId, fetchSaleTags, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
+import { EntryTagSelect } from '@/components/EntryTagSelect';
+import type { SaleTag } from '@/lib/types/saleTag';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 
 const UUID_RE =
@@ -74,14 +77,7 @@ function normalizePaymentMode(raw: string): 'cash' | 'online' | null {
 }
 
 function formatDateShort(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString('en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return iso;
-  }
+  return formatSaleWhen(iso);
 }
 
 function orderLabel(id: string): string {
@@ -100,6 +96,7 @@ export default function SalesPage() {
   const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -118,6 +115,33 @@ export default function SalesPage() {
     if (!ready) return;
     void load();
   }, [ready, load]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const supabase = getSupabaseClient();
+    void fetchSaleTags(supabase).then(({ data, error }) => {
+      if (error) toast.error(error.message);
+      else setSaleTags(data ?? []);
+    });
+  }, [ready]);
+
+  async function changeSaleTag(saleId: string, tagId: string) {
+    const supabase = getSupabaseClient();
+    const { error } = await assignSaleTag(supabase, saleId, tagId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const label = saleTags.find((t) => t.id === tagId)?.label ?? null;
+    setRows((prev) =>
+      prev
+        ? prev.map((r) =>
+            r.sale.id === saleId ? { ...r, sale: { ...r.sale, sale_tag_id: tagId, sale_tag_label: label } } : r,
+          )
+        : prev,
+    );
+    toast.success('Tag updated');
+  }
 
   useEffect(() => {
     if (!rows) return;
@@ -483,6 +507,8 @@ export default function SalesPage() {
                 setDialogOpen(true);
               }}
               onArchiveSale={(id) => setArchiveSaleId(id)}
+              tags={saleTags}
+              onChangeTag={(saleId, tagId) => void changeSaleTag(saleId, tagId)}
             />
           </div>
           <div className="hidden overflow-x-auto md:block">
@@ -559,8 +585,13 @@ export default function SalesPage() {
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         {formatDateShort(r.sale.date)}
                       </TableCell>
-                      <TableCell className="max-w-[100px] truncate text-sm text-muted-foreground">
-                        {r.sale.sale_tag_label ?? '—'}
+                      <TableCell className="min-w-[9rem] max-w-[14rem]">
+                        <EntryTagSelect
+                          tags={saleTags}
+                          value={r.sale.sale_tag_id}
+                          ariaLabel={`Tag for ${orderLabel(r.sale.id)}`}
+                          onChange={(tagId) => void changeSaleTag(r.sale.id, tagId)}
+                        />
                       </TableCell>
                       <TableCell className="max-w-[160px] truncate text-sm font-medium text-foreground">
                         {r.lineSummary.primaryProduct}

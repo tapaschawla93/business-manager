@@ -364,6 +364,13 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 7) Dashboard KPIs: inventory value at catalog cost
 -- -----------------------------------------------------------------------------
+-- 20250330150000 created get_dashboard_kpis() without inventory_value.
+-- CREATE OR REPLACE cannot change a function's return columns, so a fresh
+-- replay (and a database that already has the older zero-arg function, for
+-- example after schema.sql) must drop that signature first. Production
+-- databases that already applied this file are not re-run.
+drop function if exists public.get_dashboard_kpis();
+
 create or replace function public.get_dashboard_kpis()
 returns table (
   total_revenue numeric(12, 2),

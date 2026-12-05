@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ExpenseMobileList } from '@/app/expenses/components/ExpenseMobileList';
+import { EntryTagSelect } from '@/components/EntryTagSelect';
+import type { SaleTag } from '@/lib/types/saleTag';
 
 function formatDateShort(iso: string): string {
   try {
@@ -29,6 +31,8 @@ export function ExpenseList({
   selectedIds,
   onToggleSelect,
   onToggleSelectAll,
+  tags = [],
+  onChangeTag,
 }: {
   expenses: Expense[];
   loading: boolean;
@@ -38,6 +42,8 @@ export function ExpenseList({
   selectedIds: Set<string>;
   onToggleSelect: (id: string, checked: boolean) => void;
   onToggleSelectAll: (checked: boolean) => void;
+  tags?: SaleTag[];
+  onChangeTag?: (expenseId: string, tagId: string) => void;
 }) {
   const allSelected = expenses.length > 0 && selectedIds.size === expenses.length;
   return (
@@ -59,7 +65,7 @@ export function ExpenseList({
         ) : (
           <>
             <div className="px-0.5 md:hidden">
-              <ExpenseMobileList expenses={expenses} onArchive={onArchive} />
+              <ExpenseMobileList expenses={expenses} onArchive={onArchive} tags={tags} onChangeTag={onChangeTag} />
             </div>
             <div className="hidden md:block">
               <div className="overflow-x-auto">
@@ -77,6 +83,7 @@ export function ExpenseList({
                       <TableHead className="ui-table-head py-4">Date</TableHead>
                       <TableHead className="ui-table-head py-4">Vendor</TableHead>
                       <TableHead className="ui-table-head py-4">Item</TableHead>
+                      <TableHead className="ui-table-head py-4">Tag</TableHead>
                       <TableHead className="ui-table-head py-4">Category</TableHead>
                       <TableHead className="ui-table-head py-4 text-right">Units</TableHead>
                       <TableHead className="ui-table-head py-4 text-right">Amount</TableHead>
@@ -101,6 +108,18 @@ export function ExpenseList({
                         </TableCell>
                         <TableCell className="font-medium text-foreground">{row.vendor_name}</TableCell>
                         <TableCell className="max-w-[140px] truncate text-sm">{row.item_description}</TableCell>
+                        <TableCell className="min-w-[9rem] max-w-[14rem]">
+                          {onChangeTag ? (
+                            <EntryTagSelect
+                              tags={tags}
+                              value={row.expense_tag_id}
+                              ariaLabel={`Tag for ${row.item_description}`}
+                              onChange={(tagId) => onChangeTag(row.id, tagId)}
+                            />
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
                         <TableCell className="max-w-[120px] truncate text-sm text-muted-foreground">
                           {row.category?.trim() ? row.category : '—'}
                         </TableCell>

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { fetchActiveExpenses } from '@/lib/queries/expenses';
+import { assignExpenseTag, fetchSaleTags } from '@/lib/queries/saleTags';
+import type { SaleTag } from '@/lib/types/saleTag';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { Expense } from '@/lib/types/expense';
 import { ExpenseForm } from './components/ExpenseForm';
@@ -66,6 +68,7 @@ export default function ExpensesPage() {
   const businessId = session.kind === 'ready' ? session.businessId : null;
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -128,7 +131,23 @@ export default function ExpensesPage() {
   useEffect(() => {
     if (!businessId) return;
     void loadExpenses();
+    const supabase = getSupabaseClient();
+    void fetchSaleTags(supabase).then(({ data, error: tagErr }) => {
+      if (tagErr) toast.error(tagErr.message);
+      else setSaleTags(data ?? []);
+    });
   }, [businessId, loadExpenses]);
+
+  async function changeExpenseTag(expenseId: string, tagId: string) {
+    const supabase = getSupabaseClient();
+    const { error: upErr } = await assignExpenseTag(supabase, expenseId, tagId);
+    if (upErr) {
+      toast.error(upErr.message);
+      return;
+    }
+    setExpenses((prev) => prev.map((row) => (row.id === expenseId ? { ...row, expense_tag_id: tagId } : row)));
+    toast.success('Tag updated');
+  }
 
   function openNew() {
     setEditing(null);
@@ -450,6 +469,8 @@ export default function ExpensesPage() {
         onToggleSelectAll={(checked) =>
           setSelectedExpenseIds(checked ? new Set(filteredExpenses.map((e) => e.id)) : new Set())
         }
+        tags={saleTags}
+        onChangeTag={(id, tagId) => void changeExpenseTag(id, tagId)}
       />
 
       <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>

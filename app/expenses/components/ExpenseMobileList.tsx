@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { MoreVertical } from 'lucide-react';
 import type { Expense } from '@/lib/types/expense';
+import type { SaleTag } from '@/lib/types/saleTag';
+import { EntryTagSelect } from '@/components/EntryTagSelect';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -31,9 +33,11 @@ function formatDateCompact(iso: string): string {
 type Props = {
   expenses: Expense[];
   onArchive: (row: Expense) => void;
+  tags?: SaleTag[];
+  onChangeTag?: (expenseId: string, tagId: string) => void;
 };
 
-export function ExpenseMobileList({ expenses, onArchive }: Props) {
+export function ExpenseMobileList({ expenses, onArchive, tags = [], onChangeTag }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
@@ -125,8 +129,19 @@ export function ExpenseMobileList({ expenses, onArchive }: Props) {
                     {row.payment_mode}
                   </Badge>
                 </div>
+                {onChangeTag ? (
+                  <div>
+                    <p className="text-[11px] font-medium text-muted-foreground">Tag</p>
+                    <EntryTagSelect
+                      tags={tags}
+                      value={row.expense_tag_id}
+                      ariaLabel={`Tag for ${row.item_description}`}
+                      onChange={(tagId) => onChangeTag(row.id, tagId)}
+                    />
+                  </div>
+                ) : null}
                 <p className="text-[11px] text-muted-foreground">
-                  On delete, stock is unchanged by default; you can opt to reverse stock in the confirmation dialog.
+                  Deleting an expense does not change inventory. Counts are updated only on the Inventory page.
                 </p>
               </div>
             </MobileAccordionBody>
