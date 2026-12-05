@@ -135,6 +135,7 @@ export default function CustomersPage() {
 
   async function openDetail(row: CustomerListRow) {
     setSelected(row);
+    setOrders([]);
     setDetailOpen(true);
     const supabase = getSupabaseClient();
     const { data, error } = await fetchCustomerOrderHistory(supabase, {

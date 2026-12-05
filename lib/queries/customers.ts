@@ -32,14 +32,26 @@ export type CustomerSearchFields = {
   eventLabels?: readonly string[] | null;
 };
 
-/** Digit fragments to try against a stored phone. Partial match; +91 and leading 0 are stripped when present. */
+/**
+ * Digit fragments to try against a stored phone.
+ * Partial queries strip a leading 91 or 0 the same way {@link normalizePhoneDigits} does
+ * for a full number, so "+91 98765" matches a number stored as 9876543210.
+ * A 10-digit local number that itself starts with 91 is left intact.
+ */
 export function phoneSearchNeedles(query: string): string[] {
   const d = query.replace(/\D/g, '');
   if (d.length < 3) return [];
   const needles = new Set<string>([d]);
-  if (d.startsWith('91') && d.length > 10) needles.add(d.slice(2));
-  if (d.startsWith('0')) {
-    const stripped = d.replace(/^0+/, '');
+  let rest = d;
+  if (rest.startsWith('0')) {
+    const stripped = rest.replace(/^0+/, '');
+    if (stripped.length >= 3) {
+      needles.add(stripped);
+      rest = stripped;
+    }
+  }
+  if (rest.startsWith('91') && rest.length !== 10) {
+    const stripped = rest.slice(2);
     if (stripped.length >= 3) needles.add(stripped);
   }
   const normalized = normalizePhoneDigits(query);

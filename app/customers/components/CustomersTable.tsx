@@ -1,6 +1,5 @@
 'use client';
 
-import { formatInrDisplay } from '@/lib/formatInr';
 import { MoreVertical } from 'lucide-react';
 import type { CustomerListRow } from '@/lib/types/customer';
 import { Button } from '@/components/ui/button';
@@ -23,13 +22,9 @@ type Props = {
   onToggleSelectAll: (checked: boolean) => void;
 };
 
-function formatDate(iso: string | null): string {
-  if (!iso) return '-';
-  try {
-    return new Date(iso).toLocaleDateString('en-IN', { dateStyle: 'medium' });
-  } catch {
-    return iso;
-  }
+function addressText(value: string | null): string {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : '—';
 }
 
 export function CustomersTable({
@@ -58,46 +53,35 @@ export function CustomersTable({
           </TableHead>
           <TableHead>Name</TableHead>
           <TableHead>Phone</TableHead>
-          <TableHead>Order Count</TableHead>
-          <TableHead>Total Spent</TableHead>
-          <TableHead>Last Order Date</TableHead>
-          <TableHead className="w-[56px] text-right">Actions</TableHead>
+          <TableHead>Address</TableHead>
+          <TableHead className="w-[160px] text-right"> </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => {
-          const repeat = row.orderCount >= 2;
-          return (
-            <TableRow
-              key={row.id}
-              onClick={() => onOpen(row)}
-              className={`cursor-pointer ${repeat ? 'bg-[#f0fdf4] hover:bg-[#e5f8ea]' : ''}`}
-            >
-              <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                {row.customerId ? (
-                  <input
-                    type="checkbox"
-                    aria-label="Select customer"
-                    checked={selectedIds.has(row.customerId)}
-                    onChange={(e) => onToggleSelect(row.customerId as string, e.target.checked)}
-                  />
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </TableCell>
-              <TableCell className="font-medium">
-                <div>{row.name}</div>
-                {row.eventLabels && row.eventLabels.length > 0 ? (
-                  <div className="text-[11px] font-normal text-muted-foreground">{row.eventLabels.join(', ')}</div>
-                ) : null}
-              </TableCell>
-              <TableCell>{row.phone ?? '-'}</TableCell>
-              <TableCell>{row.orderCount}</TableCell>
-              <TableCell>{formatInrDisplay(row.totalSpent)}</TableCell>
-              <TableCell>{formatDate(row.lastOrderDate)}</TableCell>
-              <TableCell className="text-right">
+        {rows.map((row) => (
+          <TableRow key={row.id}>
+            <TableCell className="text-center">
+              {row.customerId ? (
+                <input
+                  type="checkbox"
+                  aria-label="Select customer"
+                  checked={selectedIds.has(row.customerId)}
+                  onChange={(e) => onToggleSelect(row.customerId as string, e.target.checked)}
+                />
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
+            </TableCell>
+            <TableCell className="font-medium">{row.name}</TableCell>
+            <TableCell>{row.phone?.trim() || '—'}</TableCell>
+            <TableCell className="max-w-[280px] truncate">{addressText(row.address)}</TableCell>
+            <TableCell className="text-right">
+              <div className="flex items-center justify-end gap-1">
+                <Button type="button" variant="outline" size="sm" onClick={() => onOpen(row)}>
+                  Order history
+                </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenuTrigger asChild>
                     <Button type="button" variant="ghost" size="icon" aria-label="Row actions">
                       <MoreVertical className="h-4 w-4" aria-hidden />
                     </Button>
@@ -133,10 +117,10 @@ export function CustomersTable({
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </TableCell>
-            </TableRow>
-          );
-        })}
+              </div>
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   );

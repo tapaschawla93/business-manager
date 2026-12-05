@@ -28,48 +28,60 @@ function formatDate(iso: string): string {
 
 export function CustomerDetailDialog({ open, onOpenChange, customer, orders }: Props) {
   if (!customer) return null;
+  const totalSaleValue = customer.totalSpent;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{customer.name}</DialogTitle>
-          <DialogDescription>
-            Phone: {customer.phone ?? '-'} · Address: {customer.address ?? '-'}
+          <DialogDescription className="space-y-1 text-left text-sm text-foreground">
+            <span className="block">
+              <span className="text-muted-foreground">Phone </span>
+              {customer.phone?.trim() || '—'}
+            </span>
+            <span className="block">
+              <span className="text-muted-foreground">Address </span>
+              {customer.address?.trim() || '—'}
+            </span>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/70 p-3 text-sm md:grid-cols-3">
-          <p>
-            <span className="font-semibold">Total orders:</span> {customer.orderCount}
-          </p>
-          <p>
-            <span className="font-semibold">Total spent:</span> {formatInrDisplay(customer.totalSpent)}
-          </p>
-          <p>
-            <span className="font-semibold">Last order:</span> {customer.lastOrderDate ? formatDate(customer.lastOrderDate) : '-'}
-          </p>
+        <div className="rounded-xl border border-border/70 p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Total sale value</p>
+          <p className="text-xl font-semibold tabular-nums text-foreground">{formatInrDisplay(totalSaleValue)}</p>
+          <p className="text-xs text-muted-foreground">Sum of non-archived sales with this customer.</p>
         </div>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Payment</TableHead>
-              <TableHead>Customer Name</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {orders.map((o) => (
-              <TableRow key={o.saleId}>
-                <TableCell>{formatDate(o.date)}</TableCell>
-                <TableCell>{formatInrDisplay(o.amount)}</TableCell>
-                <TableCell className="capitalize">{o.paymentMode}</TableCell>
-                <TableCell>{o.customerName ?? '-'}</TableCell>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Amount</TableHead>
+                <TableHead>Payment</TableHead>
+                <TableHead>Notes</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {orders.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-sm text-muted-foreground">
+                    No orders yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                orders.map((o) => (
+                  <TableRow key={o.saleId}>
+                    <TableCell className="whitespace-nowrap">{formatDate(o.date)}</TableCell>
+                    <TableCell className="tabular-nums">{formatInrDisplay(o.amount)}</TableCell>
+                    <TableCell className="capitalize">{o.paymentMode}</TableCell>
+                    <TableCell className="max-w-[200px] truncate">{o.notes?.trim() || '—'}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </DialogContent>
     </Dialog>
   );

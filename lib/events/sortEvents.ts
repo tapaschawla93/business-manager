@@ -33,8 +33,19 @@ export function compareEventsNewestFirst(a: EventSortable, b: EventSortable): nu
   return timeOf(b.created_at) - timeOf(a.created_at);
 }
 
+/** NBSP and other Unicode spaces that `String.prototype.trim` and Postgres `btrim` do not treat the same way. */
+const UNICODE_SPACES = /[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]/g;
+
+/**
+ * Replace Unicode spaces with ASCII spaces, collapse whitespace, then trim.
+ * "General" with a leading or trailing non-breaking space stays "General".
+ */
+export function normalizeTagLabel(label: string | null | undefined): string {
+  return (label ?? '').replace(UNICODE_SPACES, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function isGeneralTagLabel(label: string | null | undefined): boolean {
-  return (label ?? '').trim().toLowerCase() === 'general';
+  return normalizeTagLabel(label).toLowerCase() === 'general';
 }
 
 /**

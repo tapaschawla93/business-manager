@@ -9,6 +9,8 @@ import {
   fetchDefaultSaleTagId,
   fetchSaleTags,
   GENERAL_EVENT_NAME_ERROR,
+  GENERAL_RENAME_ERROR,
+  isProtectedSaleTag,
   renameSaleTag,
   updateBusinessDefaultSaleTag,
   updateSaleTagEvent,
@@ -82,6 +84,10 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
 
   async function handleRename(tagId: string, label: string): Promise<boolean> {
     const tag = tags.find((t) => t.id === tagId);
+    if (tag && isProtectedSaleTag(tag, defaultId)) {
+      toast.error(isGeneralTagLabel(tag.label) ? GENERAL_RENAME_ERROR : 'The default tag cannot be renamed.');
+      return false;
+    }
     if (tag?.is_event && isGeneralTagLabel(label)) {
       toast.error(GENERAL_EVENT_NAME_ERROR);
       return false;
@@ -121,13 +127,14 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
   }
 
   async function handleArchive(tagId: string) {
-    if (defaultId === tagId) {
-      toast.error('Choose another default before deleting this tag.');
+    const tag = tags.find((t) => t.id === tagId);
+    if (tag && isProtectedSaleTag(tag, defaultId)) {
+      toast.error('General and the default tag cannot be deleted.');
       return;
     }
     if (
       !confirm(
-        'Delete this tag permanently? Sales and expenses that used it will have no tag on that field. Default tag must be changed first.',
+        'Delete this tag? Sales and expenses that use it move to General. The tag is hidden and nothing is removed from those entries.',
       )
     )
       return;
@@ -184,6 +191,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
               onSetDefault={() => void handleSetDefault(t.id)}
               onRename={(label) => handleRename(t.id, label)}
               onArchive={() => void handleArchive(t.id)}
+              canDelete={!isProtectedSaleTag(t, defaultId)}
               onSaveEvent={(patch) => saveEvent(t.id, patch)}
             />
           ))}
@@ -201,6 +209,7 @@ function TagRow({
   onRename,
   onArchive,
   onSaveEvent,
+  canDelete,
 }: {
   tag: SaleTag;
   isDefault: boolean;
@@ -208,6 +217,7 @@ function TagRow({
   onSetDefault: () => void;
   onRename: (label: string) => Promise<boolean>;
   onArchive: () => void;
+  canDelete: boolean;
   onSaveEvent: (patch: {
     is_event: boolean;
     event_date?: string | null;
@@ -281,9 +291,11 @@ function TagRow({
               Set default
             </Button>
           ) : null}
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
-            Rename
-          </Button>
+          {canDelete ? (
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
+              Rename
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -300,9 +312,11 @@ function TagRow({
           >
             {tag.is_event ? 'Unmark event' : 'Mark as event'}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={onArchive}>
-            Delete
-          </Button>
+          {canDelete ? (
+            <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={onArchive}>
+              Delete
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {tag.is_event && !editing ? (

@@ -48,6 +48,13 @@ describe('customerMatchesQuery', () => {
     expect(customerMatchesQuery(row, 'wedding')).toBe(true);
   });
 
+  it('matches a locally stored number from a partial +91 or leading 0 query', () => {
+    const local = { name: 'Ravi', phone: '9876543210', eventLabels: [] as string[] };
+    expect(customerMatchesQuery(local, '+91 98765')).toBe(true);
+    expect(customerMatchesQuery(local, '098765')).toBe(true);
+    expect(customerMatchesQuery(local, '9198765')).toBe(true);
+  });
+
   it('does not match an unrelated query', () => {
     expect(customerMatchesQuery(row, 'mehta')).toBe(false);
     expect(customerMatchesQuery(row, '111')).toBe(false);

@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { ChevronDown, MoreVertical, Plus } from 'lucide-react';
 import type { SaleListLineDetail, SaleListRow } from '@/lib/queries/salesList';
+import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
+import { EntryTagSelect } from '@/components/EntryTagSelect';
+import type { SaleTag } from '@/lib/types/saleTag';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -15,14 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 function formatDateShort(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString('en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return iso;
-  }
+  return formatSaleWhen(iso);
 }
 
 function orderLabel(id: string): string {
@@ -87,10 +83,12 @@ type Props = {
   onNewSale: () => void;
   onEditSale: (row: SaleListRow) => void;
   onArchiveSale: (saleId: string) => void;
+  tags?: SaleTag[];
+  onChangeTag?: (saleId: string, tagId: string) => void;
 };
 
 /** Accordion list below `md`; collapsed row shows customer, total, payment only (order # and detail in expanded). */
-export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiveSale }: Props) {
+export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiveSale, tags = [], onChangeTag }: Props) {
   const [openSaleId, setOpenSaleId] = useState<string | null>(null);
 
   if (loading) {
@@ -216,6 +214,17 @@ export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiv
                     <p className="text-[11px] font-medium text-muted-foreground">Date</p>
                     <p className="text-xs font-medium text-foreground">{formatDateShort(r.sale.date)}</p>
                   </div>
+                  {onChangeTag ? (
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-medium text-muted-foreground">Tag</p>
+                      <EntryTagSelect
+                        tags={tags}
+                        value={r.sale.sale_tag_id}
+                        ariaLabel={`Tag for ${orderLabel(r.sale.id)}`}
+                        onChange={(tagId) => onChangeTag(r.sale.id, tagId)}
+                      />
+                    </div>
+                  ) : null}
                   {(r.sale.customer_phone || r.sale.customer_address || r.sale.sale_type) && (
                     <div className="space-y-1 text-xs text-muted-foreground">
                       {r.sale.customer_phone ? <p>Phone: {r.sale.customer_phone}</p> : null}
