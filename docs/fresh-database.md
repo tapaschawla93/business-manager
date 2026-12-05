@@ -26,8 +26,8 @@ The historical migration `20260326120000` was edited to add `drop function if ex
 
 ## New SQL to apply on an existing project
 
-After the December 2026 files already listed in `docs/UPDATE_2027_NOTES.md`:
+On the live database, run only `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql` in the Supabase SQL editor.
 
-1. `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql`
+Do not paste `20250301000000_baseline_businesses_profiles.sql` there. That file is dated before migrations that are already applied, so a plain `supabase db push` skips it. To apply both new files from the CLI, including that earlier baseline, use `supabase db push --include-all`. The baseline only creates `businesses` and `profiles` when they are missing, so on the live database it does nothing else.
 
-That file adds `normalize_tag_label`, updates the trigger that rejects an event named General, and adds `delete_sale_tag`. It is safe to run once on a database that already has the earlier migrations. It does not hard-delete tags.
+`20261205120000` adds `normalize_tag_label`, updates the trigger that rejects an event named General and a rename of General, and adds `delete_sale_tag`. It does not hard-delete tags.

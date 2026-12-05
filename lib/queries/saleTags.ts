@@ -13,6 +13,31 @@ export function isProtectedSaleTag(
 export const GENERAL_EVENT_NAME_ERROR =
   'General is the default sales tag and cannot be an event. Choose another name.';
 
+export const GENERAL_RENAME_ERROR = 'The General tag cannot be renamed.';
+
+export const DUPLICATE_TAG_NAME_ERROR = 'A tag with that name already exists.';
+
+/** True when a rename would take the label off General. Case and Unicode spaces do not count. */
+export function generalLabelRenameBlocked(
+  currentLabel: string | null | undefined,
+  nextLabel: string,
+): boolean {
+  return isGeneralTagLabel(currentLabel) && !isGeneralTagLabel(nextLabel);
+}
+
+export function friendlySaleTagWriteError(message: string): string {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('duplicate key') ||
+    lower.includes('unique constraint') ||
+    lower.includes('23505')
+  ) {
+    return DUPLICATE_TAG_NAME_ERROR;
+  }
+  if (lower.includes('cannot be renamed')) return GENERAL_RENAME_ERROR;
+  return message;
+}
+
 function mapTag(row: SaleTag): SaleTag {
   return {
     ...row,
@@ -82,7 +107,7 @@ export async function createSaleTag(
     .insert({ business_id: businessId, label: trimmed })
     .select(SALE_TAG_COLUMNS)
     .single();
-  if (error) return { data: null, error: new Error(error.message) };
+  if (error) return { data: null, error: new Error(friendlySaleTagWriteError(error.message)) };
   return { data: mapTag(data as SaleTag), error: null };
 }
 
@@ -123,7 +148,7 @@ export async function findOrCreateEventTag(
       .eq('id', existing.id)
       .select(SALE_TAG_COLUMNS)
       .single();
-    if (error) return { data: null, error: new Error(error.message), reused: true };
+    if (error) return { data: null, error: new Error(friendlySaleTagWriteError(error.message)), reused: true };
     return { data: mapTag(data as SaleTag), error: null, reused: true };
   }
 
@@ -132,7 +157,7 @@ export async function findOrCreateEventTag(
     .insert({ business_id: businessId, label, ...patch })
     .select(SALE_TAG_COLUMNS)
     .single();
-  if (error) return { data: null, error: new Error(error.message), reused: false };
+  if (error) return { data: null, error: new Error(friendlySaleTagWriteError(error.message)), reused: false };
   return { data: mapTag(data as SaleTag), error: null, reused: false };
 }
 
@@ -197,6 +222,19 @@ export async function updateEventDetails(
   const label = normalizeTagLabel(input.name);
   if (!label) return { error: new Error('Event name is required') };
   if (isGeneralTagLabel(label)) return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
+  const { data: existing, error: readErr } = await supabase
+    .from('sale_tags')
+    .select('label')
+    .eq('id', tagId)
+    .maybeSingle();
+  if (readErr) return { error: new Error(readErr.message) };
+  const currentLabel = (existing as { label?: string } | null)?.label;
+  if (generalLabelRenameBlocked(currentLabel, label)) return { error: new Error(GENERAL_RENAME_ERROR) };
+  const { data: defaultId, error: defErr } = await fetchDefaultSaleTagId(supabase);
+  if (defErr) return { error: defErr };
+  if (defaultId === tagId && normalizeTagLabel(currentLabel) !== label) {
+    return { error: new Error('The default tag cannot be renamed.') };
+  }
   const { error } = await supabase
     .from('sale_tags')
     .update({
@@ -207,7 +245,7 @@ export async function updateEventDetails(
       notes: input.notes?.trim() ? input.notes.trim() : null,
     })
     .eq('id', tagId);
-  if (error) return { error: new Error(error.message) };
+  if (error) return { error: new Error(friendlySaleTagWriteError(error.message)) };
   return { error: null };
 }
 
@@ -247,13 +285,18 @@ export async function renameSaleTag(
     .maybeSingle();
   if (readErr) return { error: new Error(readErr.message) };
   const row = existing as { label?: string; is_event?: boolean } | null;
+  if (generalLabelRenameBlocked(row?.label, trimmed)) {
+    return { error: new Error(GENERAL_RENAME_ERROR) };
+  }
+  const { data: defaultId, error: defErr } = await fetchDefaultSaleTagId(supabase);
+  if (defErr) return { error: defErr };
+  if (defaultId === tagId && normalizeTagLabel(row?.label) !== trimmed) {
+    return { error: new Error('The default tag cannot be renamed.') };
+  }
   if (row?.is_event && isGeneralTagLabel(trimmed)) {
     return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
   }
-  if (isGeneralTagLabel(row?.label) && isGeneralTagLabel(trimmed) && row?.is_event) {
-    return { error: new Error(GENERAL_EVENT_NAME_ERROR) };
-  }
   const { error } = await supabase.from('sale_tags').update({ label: trimmed }).eq('id', tagId);
-  if (error) return { error: new Error(error.message) };
+  if (error) return { error: new Error(friendlySaleTagWriteError(error.message)) };
   return { error: null };
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { GENERAL_EVENT_NAME_ERROR, isProtectedSaleTag, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import {
+  DUPLICATE_TAG_NAME_ERROR,
+  GENERAL_EVENT_NAME_ERROR,
+  GENERAL_RENAME_ERROR,
+  friendlySaleTagWriteError,
+  generalLabelRenameBlocked,
+  isProtectedSaleTag,
+  pickBusinessDefaultTagId,
+} from '@/lib/queries/saleTags';
 import { isGeneralTagLabel, normalizeTagLabel } from '@/lib/events/sortEvents';
 
 const tags = [
@@ -28,6 +36,27 @@ describe('isProtectedSaleTag', () => {
     expect(isProtectedSaleTag({ id: 'g', label: '\u00A0General' }, 'w')).toBe(true);
     expect(isProtectedSaleTag({ id: 'w', label: 'Wedding' }, 'w')).toBe(true);
     expect(isProtectedSaleTag({ id: 's', label: 'Stall' }, 'w')).toBe(false);
+  });
+});
+
+describe('generalLabelRenameBlocked', () => {
+  it('blocks a rename that leaves General, including a non-breaking space', () => {
+    expect(generalLabelRenameBlocked('General', 'Everything Else')).toBe(true);
+    expect(generalLabelRenameBlocked('\u00A0General\u00A0', 'Stall')).toBe(true);
+    expect(generalLabelRenameBlocked('General', ' general ')).toBe(false);
+    expect(generalLabelRenameBlocked('Wedding', 'General')).toBe(false);
+    expect(GENERAL_RENAME_ERROR).toMatch(/cannot be renamed/i);
+  });
+});
+
+describe('friendlySaleTagWriteError', () => {
+  it('replaces a unique-constraint failure with a plain message', () => {
+    expect(
+      friendlySaleTagWriteError(
+        'duplicate key value violates unique constraint "sale_tags_business_label_active_uidx"',
+      ),
+    ).toBe(DUPLICATE_TAG_NAME_ERROR);
+    expect(friendlySaleTagWriteError('Tag not found')).toBe('Tag not found');
   });
 });
 

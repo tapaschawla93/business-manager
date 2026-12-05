@@ -9,6 +9,7 @@ import {
   fetchDefaultSaleTagId,
   fetchSaleTags,
   GENERAL_EVENT_NAME_ERROR,
+  GENERAL_RENAME_ERROR,
   isProtectedSaleTag,
   renameSaleTag,
   updateBusinessDefaultSaleTag,
@@ -83,6 +84,10 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
 
   async function handleRename(tagId: string, label: string): Promise<boolean> {
     const tag = tags.find((t) => t.id === tagId);
+    if (tag && isProtectedSaleTag(tag, defaultId)) {
+      toast.error(isGeneralTagLabel(tag.label) ? GENERAL_RENAME_ERROR : 'The default tag cannot be renamed.');
+      return false;
+    }
     if (tag?.is_event && isGeneralTagLabel(label)) {
       toast.error(GENERAL_EVENT_NAME_ERROR);
       return false;
@@ -286,9 +291,11 @@ function TagRow({
               Set default
             </Button>
           ) : null}
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
-            Rename
-          </Button>
+          {canDelete ? (
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
+              Rename
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"

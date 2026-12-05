@@ -669,7 +669,7 @@ export default function SalesPage() {
             <DialogTitle>{editingSale ? 'Edit sale' : 'Add New Sale'}</DialogTitle>
             <DialogDescription>
               {editingSale
-                ? 'Update lines, customer, or payment. Stock and totals are recalculated on save.'
+                ? 'Update lines, customer, or payment. Totals are recalculated on save.'
                 : 'Enter customer, lines, and payment. Totals are confirmed on save.'}
             </DialogDescription>
           </DialogHeader>

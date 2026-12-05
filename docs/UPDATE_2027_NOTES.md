@@ -21,6 +21,8 @@ Apply these after the migrations already on the project, in this order:
 
 A fresh empty project also needs `supabase/migrations/20250301000000_baseline_businesses_profiles.sql`, which already sits before the first historical file. See `docs/fresh-database.md`. Do not load `schema.sql` and then replay migrations.
 
+On the live database, run only `20261205120000_normalize_tag_label_and_delete_sale_tag.sql` in the SQL editor. The baseline file is dated before migrations that are already applied, so a plain `supabase db push` will not apply it. Use `supabase db push --include-all` if you want the CLI to apply that earlier file as well. On a database that already has `businesses` and `profiles`, the baseline does nothing else.
+
 `supabase/schema.sql` matches this end state for a new database. Do not apply `schema.sql` on top of a database that already ran the older migrations.
 
 After the SQL is applied, reload the PostgREST schema cache if new RPCs do not appear (`save_event_entries`, `normalize_phone_digits`, `resolve_sale_tag_id`, `delete_sale_tag`).

@@ -33,6 +33,12 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  if tg_op = 'UPDATE' then
+    if lower(public.normalize_tag_label(old.label)) = 'general'
+       and lower(public.normalize_tag_label(new.label)) is distinct from 'general' then
+      raise exception 'The General tag cannot be renamed';
+    end if;
+  end if;
   if coalesce(new.is_event, false)
      and lower(public.normalize_tag_label(new.label)) = 'general' then
     raise exception 'The General tag cannot be an event';
