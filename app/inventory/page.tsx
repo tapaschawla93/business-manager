@@ -499,7 +499,7 @@ export default function InventoryPage() {
     <div className="space-y-8">
       <PageHeader
         title="Inventory"
-        description="Each line is tied to a catalog product. On-hand quantity stays in sync with sales and stock-purchase expenses. When adding a line, Units to Add increases stock for that product."
+        description="Inventory counts are manual. Sales and expenses do not change stock. When adding a line, Units to Add sets the starting quantity for that product."
         actions={
           <>
             <Button

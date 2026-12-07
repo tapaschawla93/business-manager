@@ -8,17 +8,37 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { PageLoadingSkeleton } from '@/components/layout/PageLoadingSkeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { compareEventsNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
 import { formatInrDisplay } from '@/lib/formatInr';
-import { findOrCreateEventTag, fetchSaleTags } from '@/lib/queries/saleTags';
+import { archiveSaleTag, findOrCreateEventTag, fetchSaleTags, updateEventDetails } from '@/lib/queries/saleTags';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { SaleTag } from '@/lib/types/saleTag';
 
 type Totals = { revenue: number; cost: number; net: number };
+type EventDraft = { name: string; eventDate: string; venue: string; notes: string };
+
+function draftFrom(event: SaleTag): EventDraft {
+  return {
+    name: event.label,
+    eventDate: event.event_date ?? '',
+    venue: event.venue ?? '',
+    notes: event.notes ?? '',
+  };
+}
 
 export default function EventsPage() {
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
@@ -30,6 +50,9 @@ export default function EventsPage() {
   const [venue, setVenue] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<EventDraft>({ name: '', eventDate: '', venue: '', notes: '' });
+  const [deleteTarget, setDeleteTarget] = useState<SaleTag | null>(null);
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -41,7 +64,6 @@ export default function EventsPage() {
       return;
     }
     const list = (tags ?? []).filter((t) => t.is_event);
-    // Newest first: event_date when set, otherwise created_at. See compareEventsNewestFirst.
     list.sort(compareEventsNewestFirst);
     setEvents(list);
     const ids = list.map((t) => t.id);
@@ -101,6 +123,39 @@ export default function EventsPage() {
     await load();
   }
 
+  async function onSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingId) return;
+    setSaving(true);
+    const supabase = getSupabaseClient();
+    const { error } = await updateEventDetails(supabase, editingId, draft);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Event updated');
+    setEditingId(null);
+    await load();
+  }
+
+  async function confirmDeleteEvent() {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target) return;
+    setSaving(true);
+    const supabase = getSupabaseClient();
+    const { error } = await archiveSaleTag(supabase, target.id);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`“${target.label}” deleted. Its sales and expenses are on General.`);
+    if (editingId === target.id) setEditingId(null);
+    await load();
+  }
+
   if (session.kind === 'loading' || (session.kind === 'ready' && loading && events.length === 0)) {
     return <PageLoadingSkeleton />;
   }
@@ -157,38 +212,133 @@ export default function EventsPage() {
         <ul className="grid gap-3">
           {events.map((event) => {
             const t = totals[event.id] ?? { revenue: 0, cost: 0, net: 0 };
+            const editing = editingId === event.id;
             return (
-              <li key={event.id}>
-                <Link href={`/events/${event.id}`} className="block rounded-xl border border-border/70 bg-card p-4 shadow-sm hover:bg-muted/30">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="font-semibold text-foreground">{event.label}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {event.event_date ?? 'No date'}
-                        {event.venue ? ` · ${event.venue}` : ''}
-                      </p>
-                    </div>
-                    <dl className="grid grid-cols-3 gap-3 text-sm">
-                      <div>
-                        <dt className="text-[11px] text-muted-foreground">Revenue</dt>
-                        <dd className="tabular-nums">{formatInrDisplay(t.revenue)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-muted-foreground">Cost</dt>
-                        <dd className="tabular-nums">{formatInrDisplay(t.cost)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-muted-foreground">Net</dt>
-                        <dd className="tabular-nums font-semibold">{formatInrDisplay(t.net)}</dd>
-                      </div>
-                    </dl>
+              <li key={event.id} className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <Link href={`/events/${event.id}`} className="font-semibold text-foreground hover:underline">
+                      {event.label}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {event.event_date ?? 'No date'}
+                      {event.venue ? ` · ${event.venue}` : ''}
+                    </p>
                   </div>
-                </Link>
+                  <dl className="grid grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <dt className="text-[11px] text-muted-foreground">Revenue</dt>
+                      <dd className="tabular-nums">{formatInrDisplay(t.revenue)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-muted-foreground">Cost</dt>
+                      <dd className="tabular-nums">{formatInrDisplay(t.cost)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-muted-foreground">Net</dt>
+                      <dd className="tabular-nums font-semibold">{formatInrDisplay(t.net)}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/events/${event.id}`}>Open</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => {
+                      setEditingId(event.id);
+                      setDraft(draftFrom(event));
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive"
+                    disabled={saving}
+                    onClick={() => setDeleteTarget(event)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+                {editing ? (
+                  <form onSubmit={(e) => void onSaveEdit(e)} className="mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2">
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor={`edit-name-${event.id}`}>Name</Label>
+                      <Input
+                        id={`edit-name-${event.id}`}
+                        value={draft.name}
+                        onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`edit-date-${event.id}`}>Date</Label>
+                      <Input
+                        id={`edit-date-${event.id}`}
+                        type="date"
+                        value={draft.eventDate}
+                        onChange={(e) => setDraft((d) => ({ ...d, eventDate: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`edit-venue-${event.id}`}>Venue</Label>
+                      <Input
+                        id={`edit-venue-${event.id}`}
+                        value={draft.venue}
+                        onChange={(e) => setDraft((d) => ({ ...d, venue: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor={`edit-notes-${event.id}`}>Notes</Label>
+                      <Input
+                        id={`edit-notes-${event.id}`}
+                        value={draft.notes}
+                        onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                      <Button type="submit" size="sm" disabled={saving || !draft.name.trim()}>
+                        {saving ? 'Saving…' : 'Save'}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setEditingId(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
               </li>
             );
           })}
         </ul>
       )}
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this event?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{deleteTarget?.label}” is removed from the events list. Sales and expenses that used it move to General,
+              so nothing is lost. Inventory counts are not changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => void confirmDeleteEvent()}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

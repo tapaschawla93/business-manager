@@ -2,9 +2,10 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ProductPicker } from '@/app/sales/components/ProductPicker';
+import { EntryTagSelect } from '@/components/EntryTagSelect';
 import { PaymentToggle } from '@/components/PaymentToggle';
 import { PageHeader } from '@/components/PageHeader';
 import {
@@ -28,7 +29,7 @@ import { compareEntriesNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
 import { expenseCalendarDate } from '@/lib/expenses/expenseDate';
 import { formatInrDisplay } from '@/lib/formatInr';
-import { fetchSaleTags } from '@/lib/queries/saleTags';
+import { archiveSaleTag, assignExpenseTag, assignSaleTag, fetchSaleTags, updateEventDetails } from '@/lib/queries/saleTags';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { Product } from '@/lib/types/product';
 import type { SaleTag } from '@/lib/types/saleTag';
@@ -65,9 +66,11 @@ function productLabel(p: Product): string {
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const eventId = params.id;
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
   const [event, setEvent] = useState<SaleTag | null>(null);
+  const [tags, setTags] = useState<SaleTag[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<SoldEntry[]>([]);
   const [costs, setCosts] = useState<CostEntry[]>([]);
@@ -94,6 +97,12 @@ export default function EventDetailPage() {
   const costClientRef = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'sale' | 'cost'; id: string } | null>(null);
+  const [editingEvent, setEditingEvent] = useState(false);
+  const [eventName, setEventName] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [eventVenue, setEventVenue] = useState('');
+  const [eventNotes, setEventNotes] = useState('');
+  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState(false);
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -104,8 +113,16 @@ export default function EventDetailPage() {
       toast.error(tagErr.message);
       return;
     }
-    const tag = (tags ?? []).find((t) => t.id === eventId && t.is_event) ?? null;
+    const list = tags ?? [];
+    setTags(list);
+    const tag = list.find((t) => t.id === eventId && t.is_event) ?? null;
     setEvent(tag);
+    if (tag) {
+      setEventName(tag.label);
+      setEventDate(tag.event_date ?? '');
+      setEventVenue(tag.venue ?? '');
+      setEventNotes(tag.notes ?? '');
+    }
     setMissing(!tag);
     if (!tag) {
       setLoading(false);
@@ -347,6 +364,64 @@ export default function EventDetailPage() {
     await load();
   }
 
+  async function saveEventDetails(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const supabase = getSupabaseClient();
+    const { error } = await updateEventDetails(supabase, eventId, {
+      name: eventName,
+      eventDate,
+      venue: eventVenue,
+      notes: eventNotes,
+    });
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Event updated');
+    setEditingEvent(false);
+    await load();
+  }
+
+  async function runDeleteEvent() {
+    setConfirmDeleteEvent(false);
+    setSaving(true);
+    const supabase = getSupabaseClient();
+    const { error } = await archiveSaleTag(supabase, eventId);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Event deleted. Its sales and expenses are on General.');
+    router.replace('/events');
+  }
+
+  async function moveSale(saleId: string, tagId: string) {
+    const supabase = getSupabaseClient();
+    const { error } = await assignSaleTag(supabase, saleId, tagId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(tagId === eventId ? 'Tag updated' : 'Sale moved to the selected tag');
+    if (editingSaleId === saleId) resetSaleForm();
+    await load();
+  }
+
+  async function moveCost(costId: string, tagId: string) {
+    const supabase = getSupabaseClient();
+    const { error } = await assignExpenseTag(supabase, costId, tagId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(tagId === eventId ? 'Tag updated' : 'Cost moved to the selected tag');
+    if (editingCostId === costId) resetCostForm();
+    await load();
+  }
+
   if (session.kind === 'loading' || (session.kind === 'ready' && loading && !event && !missing)) {
     return <PageLoadingSkeleton />;
   }
@@ -370,11 +445,70 @@ export default function EventDetailPage() {
         title={event.label}
         description={[event.event_date, event.venue, event.notes].filter(Boolean).join(' · ') || 'Event tag'}
         actions={
-          <Button variant="outline" asChild>
-            <Link href="/events">All events</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                if (editingEvent) {
+                  setEditingEvent(false);
+                  return;
+                }
+                setEventName(event.label);
+                setEventDate(event.event_date ?? '');
+                setEventVenue(event.venue ?? '');
+                setEventNotes(event.notes ?? '');
+                setEditingEvent(true);
+              }}
+            >
+              {editingEvent ? 'Close edit' : 'Edit event'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive"
+              disabled={saving}
+              onClick={() => setConfirmDeleteEvent(true)}
+            >
+              Delete event
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/events">All events</Link>
+            </Button>
+          </div>
         }
       />
+
+      {editingEvent ? (
+        <Card>
+          <CardContent className="p-4">
+            <form onSubmit={(e) => void saveEventDetails(e)} className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="event-edit-name">Name</Label>
+                <Input id="event-edit-name" value={eventName} onChange={(e) => setEventName(e.target.value)} required />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="event-edit-date">Date</Label>
+                <Input id="event-edit-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="event-edit-venue">Venue</Label>
+                <Input id="event-edit-venue" value={eventVenue} onChange={(e) => setEventVenue(e.target.value)} />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="event-edit-notes">Notes</Label>
+                <Input id="event-edit-notes" value={eventNotes} onChange={(e) => setEventNotes(e.target.value)} />
+              </div>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={saving || !eventName.trim()}>
+                  {saving ? 'Saving…' : 'Save event'}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent className="grid grid-cols-3 gap-3 p-4 text-sm">
@@ -473,7 +607,15 @@ export default function EventDetailPage() {
                       {row.customer_phone ? ` · ${row.customer_phone}` : ''}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[12rem] sm:items-end">
+                    <EntryTagSelect
+                      tags={tags}
+                      value={eventId}
+                      ariaLabel={`Tag for sale ${row.id}`}
+                      disabled={saving}
+                      onChange={(tagId) => void moveSale(row.id, tagId)}
+                    />
+                    <div className="flex gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -501,6 +643,7 @@ export default function EventDetailPage() {
                     >
                       Delete
                     </Button>
+                    </div>
                   </div>
                 </div>
               </li>
@@ -561,7 +704,15 @@ export default function EventDetailPage() {
                     {row.vendor_name && row.vendor_name !== '—' ? ` · ${row.vendor_name}` : ''}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[12rem] sm:items-end">
+                  <EntryTagSelect
+                    tags={tags}
+                    value={eventId}
+                    ariaLabel={`Tag for cost ${row.id}`}
+                    disabled={saving}
+                    onChange={(tagId) => void moveCost(row.id, tagId)}
+                  />
+                  <div className="flex gap-2">
                   <Button
                     type="button"
                     size="sm"
@@ -586,6 +737,7 @@ export default function EventDetailPage() {
                   >
                     Delete
                   </Button>
+                  </div>
                 </div>
               </div>
             </li>
@@ -608,6 +760,27 @@ export default function EventDetailPage() {
               onClick={() => void confirmRemove()}
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmDeleteEvent} onOpenChange={setConfirmDeleteEvent}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this event?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{event.label}” is removed from the events list. Sales and expenses that used it move to General, so
+              nothing is lost. Inventory counts are not changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => void runDeleteEvent()}
+            >
+              Delete event
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

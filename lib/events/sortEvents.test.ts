@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareEntriesNewestFirst, compareEventsNewestFirst, sortTagsForMenus } from '@/lib/events/sortEvents';
+import { compareEntriesNewestFirst, compareEventsNewestFirst, isGeneralTagLabel, sortTagsForMenus } from '@/lib/events/sortEvents';
 
 describe('compareEventsNewestFirst', () => {
   it('orders by event_date descending, then created_at, and uses created_at when event_date is missing', () => {
@@ -30,6 +30,15 @@ describe('sortTagsForMenus', () => {
   it('pins General first, then the business default when that is a different tag, then newest-first', () => {
     expect(sortTagsForMenus(tags, 'g').map((t) => t.id)).toEqual(['g', 'e', 'd', 'o']);
     expect(sortTagsForMenus(tags, 'd').map((t) => t.id)).toEqual(['g', 'd', 'e', 'o']);
+  });
+
+  it('pins General when the label uses a non-breaking space', () => {
+    const rows = [
+      { id: 'a', label: 'Alpha', event_date: '2026-08-01', created_at: '2026-08-01T00:00:00Z' },
+      { id: 'g', label: '\u00A0General\u00A0', event_date: null, created_at: '2020-01-01T00:00:00Z' },
+    ];
+    expect(isGeneralTagLabel(rows[1].label)).toBe(true);
+    expect(sortTagsForMenus(rows, null).map((t) => t.id)).toEqual(['g', 'a']);
   });
 
   it('treats a differently capitalized General label as the pinned tag', () => {
