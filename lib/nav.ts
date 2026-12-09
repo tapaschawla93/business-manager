@@ -5,6 +5,7 @@ import {
   Package2,
   ShoppingCart,
   Truck,
+  Settings,
   Users,
   Wallet,
   Warehouse,
@@ -22,6 +23,7 @@ export const MAIN_NAV_ITEMS: ReadonlyArray<{ href: string; label: string; Icon: 
   { href: '/vendors', label: 'Vendors', Icon: Truck },
   { href: '/inventory', label: 'Inventory', Icon: Warehouse },
   { href: '/help', label: 'Help', Icon: CircleHelp },
+  { href: '/settings', label: 'Settings', Icon: Settings },
 ];
 
 export function isMainNavActive(pathname: string, href: string): boolean {

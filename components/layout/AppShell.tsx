@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogOut, Menu, TrendingUp, X } from 'lucide-react';
+import { FileSpreadsheet, LogOut, Menu, TrendingUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { devError } from '@/lib/devLog';
@@ -12,6 +12,7 @@ import { MAIN_NAV_ITEMS, isMainNavActive } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
 
 function initialsFromEmail(email: string): string {
   const local = email.split('@')[0] ?? email;
@@ -60,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sidebarBusinessName, setSidebarBusinessName] = useState<string | null>(null);
   const [businessNameLoading, setBusinessNameLoading] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sheetCopyOpen, setSheetCopyOpen] = useState(false);
 
   /** Single auth listener: keep email in sync; reload sidebar on sign-in/out/user updates, not on every token refresh. */
   useEffect(() => {
@@ -224,6 +226,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto space-y-2 border-t border-border/70 p-4">
           <Button
             type="button"
+            variant="outline"
+            className="h-10 w-full justify-start font-semibold"
+            onClick={() => setSheetCopyOpen(true)}
+          >
+            <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
+            Copy to Google Sheet now
+          </Button>
+          <Button
+            type="button"
             variant="ghost"
             className="h-10 w-full justify-start font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => void handleSignOut()}
@@ -305,6 +316,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="mt-auto space-y-2 border-t border-border/70 p-4">
             <Button
               type="button"
+              variant="outline"
+              className="h-10 w-full justify-start font-semibold"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setSheetCopyOpen(true);
+              }}
+            >
+              <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
+              Copy to Google Sheet now
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
               className="h-10 w-full justify-start font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={() => void handleSignOut()}
@@ -326,6 +349,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </SheetContent>
       </Sheet>
+      <CopyToGoogleSheetDialog open={sheetCopyOpen} onOpenChange={setSheetCopyOpen} />
     </div>
   );
 }
