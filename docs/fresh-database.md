@@ -26,7 +26,7 @@ The historical migration `20260326120000` was edited to add `drop function if ex
 
 ## New SQL to apply on an existing project
 
-On the live database, run only `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql` in the Supabase SQL editor.
+On the live database, run `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql` if it is not applied yet, and run `supabase/migrations/20261209120000_businesses_google_sheet_id.sql` to add the Google Sheet columns. That file is idempotent (`add column if not exists`). It does not add a new RLS policy: members of the business can already read and update their own `businesses` row.
 
 Do not paste `20250301000000_baseline_businesses_profiles.sql` there. That file is dated before migrations that are already applied, so a plain `supabase db push` skips it. To apply both new files from the CLI, including that earlier baseline, use `supabase db push --include-all`. The baseline only creates `businesses` and `profiles` when they are missing, so on the live database it does nothing else.
 

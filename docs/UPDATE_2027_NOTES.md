@@ -18,10 +18,11 @@ Apply these after the migrations already on the project, in this order:
 4. `supabase/migrations/20261204150000_ensure_general_sale_tag.sql`
 5. `supabase/migrations/20261204160000_reject_general_event.sql`
 6. `supabase/migrations/20261205120000_normalize_tag_label_and_delete_sale_tag.sql`
+7. `supabase/migrations/20261209120000_businesses_google_sheet_id.sql`
 
 A fresh empty project also needs `supabase/migrations/20250301000000_baseline_businesses_profiles.sql`, which already sits before the first historical file. See `docs/fresh-database.md`. Do not load `schema.sql` and then replay migrations.
 
-On the live database, run only `20261205120000_normalize_tag_label_and_delete_sale_tag.sql` in the SQL editor. The baseline file is dated before migrations that are already applied, so a plain `supabase db push` will not apply it. Use `supabase db push --include-all` if you want the CLI to apply that earlier file as well. On a database that already has `businesses` and `profiles`, the baseline does nothing else.
+On the live database, run `20261205120000_normalize_tag_label_and_delete_sale_tag.sql` if it is not already applied, and run `20261209120000_businesses_google_sheet_id.sql` for the Google Sheet columns. The baseline file is dated before migrations that are already applied, so a plain `supabase db push` will not apply it. Use `supabase db push --include-all` if you want the CLI to apply that earlier file as well. On a database that already has `businesses` and `profiles`, the baseline does nothing else.
 
 `supabase/schema.sql` matches this end state for a new database. Do not apply `schema.sql` on top of a database that already ran the older migrations.
 
@@ -29,7 +30,7 @@ After the SQL is applied, reload the PostgREST schema cache if new RPCs do not a
 
 ### What must be applied before deploying the app
 
-All six files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime. The fifth file rejects an event named General. The sixth file normalises Unicode spaces in that check and adds `delete_sale_tag`, which the Events and Settings screens call when a tag or event is deleted.
+All seven files above. The app reads `sale_tags.is_event`, `inventory_items.last_counted_at`, and `client_ref`. Those columns are not optional at runtime. The fifth file rejects an event named General. The sixth file normalises Unicode spaces in that check and adds `delete_sale_tag`, which the Events and Settings screens call when a tag or event is deleted. The seventh file adds `businesses.google_sheet_id` for Copy to Google Sheet. The Excel download still works before that column exists.
 
 ## Inventory
 

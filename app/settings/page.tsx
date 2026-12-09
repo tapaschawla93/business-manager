@@ -16,6 +16,7 @@ import { downloadBackupWorkbook } from '@/lib/excel/downloadBackupWorkbook';
 import { SaleTagsSettingsCard } from '@/app/settings/components/SaleTagsSettingsCard';
 import { BusinessNameSettingsCard } from '@/app/settings/components/BusinessNameSettingsCard';
 import { TeamMembersSettingsCard } from '@/app/settings/components/TeamMembersSettingsCard';
+import { GoogleSheetBackupCard } from '@/app/settings/components/GoogleSheetBackupCard';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -71,12 +72,13 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-4xl space-y-8">
       <PageHeader
         title="Settings"
-        description="Tags, defaults, and a local copy of your data. CSV templates and uploads live on each module (⋮ menu)."
+        description="Tags, defaults, a Google Sheet copy, and a local Excel file. CSV templates and uploads live on each module (⋮ menu)."
       />
 
       <BusinessNameSettingsCard businessId={businessId} />
       <SaleTagsSettingsCard businessId={businessId} />
       <TeamMembersSettingsCard />
+      <GoogleSheetBackupCard businessId={businessId} />
 
       <Card>
         <CardHeader>

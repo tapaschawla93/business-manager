@@ -36,6 +36,26 @@ alter table public.businesses
 alter table public.businesses
   add column if not exists owner_user_id uuid references auth.users (id) on delete set null;
 
+alter table public.businesses
+  add column if not exists google_sheet_id text;
+
+alter table public.businesses
+  add column if not exists google_sheet_copied_at timestamptz;
+
+alter table public.businesses
+  drop constraint if exists businesses_google_sheet_id_format;
+
+alter table public.businesses
+  add constraint businesses_google_sheet_id_format
+  check (
+    google_sheet_id is null
+    or google_sheet_id ~ '^[A-Za-z0-9_-]{20,128}$'
+  );
+
+create unique index if not exists businesses_google_sheet_id_uidx
+  on public.businesses (google_sheet_id)
+  where google_sheet_id is not null;
+
 -- -----------------------------------------------------------------------------
 -- 1b) Sale tags (tenant dictionary; FK targets wired after sales/expenses exist)
 -- -----------------------------------------------------------------------------
