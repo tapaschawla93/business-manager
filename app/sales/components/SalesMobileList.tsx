@@ -5,6 +5,7 @@ import { ChevronDown, MoreVertical, Plus } from 'lucide-react';
 import type { SaleListLineDetail, SaleListRow } from '@/lib/queries/salesList';
 import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
 import { EntryTagSelect } from '@/components/EntryTagSelect';
+import { labelForEntryTag } from '@/lib/tags/entryTagSelection';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { cn } from '@/lib/utils';
@@ -84,11 +85,21 @@ type Props = {
   onEditSale: (row: SaleListRow) => void;
   onArchiveSale: (saleId: string) => void;
   tags?: SaleTag[];
+  defaultTagId?: string | null;
   onChangeTag?: (saleId: string, tagId: string) => void;
 };
 
 /** Accordion list below `md`; collapsed row shows customer, total, payment only (order # and detail in expanded). */
-export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiveSale, tags = [], onChangeTag }: Props) {
+export function SalesMobileList({
+  rows,
+  loading,
+  onNewSale,
+  onEditSale,
+  onArchiveSale,
+  tags = [],
+  defaultTagId,
+  onChangeTag,
+}: Props) {
   const [openSaleId, setOpenSaleId] = useState<string | null>(null);
 
   if (loading) {
@@ -121,6 +132,7 @@ export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiv
       {rows.map((r) => {
         const open = openSaleId === r.sale.id;
         const customer = r.sale.customer_name?.trim() || '—';
+        const tagLabel = labelForEntryTag(tags, r.sale.sale_tag_id, r.sale.sale_tag_label);
 
         const salePanelId = `sale-${r.sale.id}-detail`;
 
@@ -139,8 +151,8 @@ export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiv
               >
                 <span className="min-w-0 flex-1 truncate">
                   <span className="block font-medium text-foreground">{customer}</span>
-                  {r.sale.sale_tag_label ? (
-                    <span className="block truncate text-[10px] text-muted-foreground">{r.sale.sale_tag_label}</span>
+                  {tagLabel ? (
+                    <span className="block truncate text-[10px] text-muted-foreground">{tagLabel}</span>
                   ) : null}
                 </span>
                 <span className="shrink-0 text-xs font-bold tabular-nums text-foreground">
@@ -219,7 +231,9 @@ export function SalesMobileList({ rows, loading, onNewSale, onEditSale, onArchiv
                       <p className="text-[11px] font-medium text-muted-foreground">Tag</p>
                       <EntryTagSelect
                         tags={tags}
+                        defaultTagId={defaultTagId}
                         value={r.sale.sale_tag_id}
+                        recordLabel={r.sale.sale_tag_label}
                         ariaLabel={`Tag for ${orderLabel(r.sale.id)}`}
                         onChange={(tagId) => onChangeTag(r.sale.id, tagId)}
                       />

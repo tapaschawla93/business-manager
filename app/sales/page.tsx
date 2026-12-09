@@ -53,10 +53,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SessionRedirectNotice } from '@/components/SessionRedirectNotice';
 import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { archiveSaleWithClientFallback } from '@/lib/archiveSale';
-import { assignSaleTag, fetchDefaultSaleTagId, fetchSaleTags, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
+import { assignSaleTag, fetchDefaultSaleTagId, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
 import { EntryTagSelect } from '@/components/EntryTagSelect';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { ManageSaleTagsDialog } from '@/components/ManageSaleTagsDialog';
+import { useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 
 const UUID_RE =
@@ -96,11 +97,13 @@ export default function SalesPage() {
   const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
+  const [manageTagsOpen, setManageTagsOpen] = useState(false);
+  const catalog = useSaleTagCatalog();
+  const saleTags = catalog.tags;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     const supabase = getSupabaseClient();
-    setLoading(true);
+    if (!opts?.silent) setLoading(true);
     const { data, error } = await fetchSalesList(supabase);
     setLoading(false);
     if (error) {
@@ -115,15 +118,6 @@ export default function SalesPage() {
     if (!ready) return;
     void load();
   }, [ready, load]);
-
-  useEffect(() => {
-    if (!ready) return;
-    const supabase = getSupabaseClient();
-    void fetchSaleTags(supabase).then(({ data, error }) => {
-      if (error) toast.error(error.message);
-      else setSaleTags(data ?? []);
-    });
-  }, [ready]);
 
   async function changeSaleTag(saleId: string, tagId: string) {
     const supabase = getSupabaseClient();
@@ -478,6 +472,14 @@ export default function SalesPage() {
             </Button>
             <Button
               type="button"
+              variant="outline"
+              className="h-10 rounded-xl text-sm font-semibold md:h-11 md:text-base"
+              onClick={() => setManageTagsOpen(true)}
+            >
+              Manage tags
+            </Button>
+            <Button
+              type="button"
               className="h-10 gap-2 rounded-xl text-sm font-semibold shadow-sm md:h-11 md:text-base"
               onClick={openNewSaleDialog}
             >
@@ -508,6 +510,7 @@ export default function SalesPage() {
               }}
               onArchiveSale={(id) => setArchiveSaleId(id)}
               tags={saleTags}
+              defaultTagId={catalog.defaultTagId}
               onChangeTag={(saleId, tagId) => void changeSaleTag(saleId, tagId)}
             />
           </div>
@@ -588,7 +591,9 @@ export default function SalesPage() {
                       <TableCell className="min-w-[9rem] max-w-[14rem]">
                         <EntryTagSelect
                           tags={saleTags}
+                          defaultTagId={catalog.defaultTagId}
                           value={r.sale.sale_tag_id}
+                          recordLabel={r.sale.sale_tag_label}
                           ariaLabel={`Tag for ${orderLabel(r.sale.id)}`}
                           onChange={(tagId) => void changeSaleTag(r.sale.id, tagId)}
                         />
@@ -681,6 +686,7 @@ export default function SalesPage() {
               setDialogOpen(false);
               setEditingSale(null);
             }}
+            onTagsChanged={() => void load({ silent: true })}
             onSaved={() => {
               setDialogOpen(false);
               setEditingSale(null);
@@ -689,6 +695,12 @@ export default function SalesPage() {
           />
         </DialogContent>
       </Dialog>
+
+      <ManageSaleTagsDialog
+        open={manageTagsOpen}
+        onOpenChange={setManageTagsOpen}
+        onChanged={() => void load({ silent: true })}
+      />
 
       <AlertDialog open={archiveSaleId !== null} onOpenChange={(o) => !o && setArchiveSaleId(null)}>
         <AlertDialogContent>

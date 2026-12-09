@@ -25,6 +25,7 @@ import { compareEventsNewestFirst } from '@/lib/events/sortEvents';
 import { eventProfitAndLoss } from '@/lib/events/totals';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { archiveSaleTag, findOrCreateEventTag, fetchSaleTags, updateEventDetails } from '@/lib/queries/saleTags';
+import { refreshSaleTagCatalog } from '@/lib/tags/saleTagCatalogClient';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { SaleTag } from '@/lib/types/saleTag';
 
@@ -120,6 +121,7 @@ export default function EventsPage() {
     setEventDate('');
     setVenue('');
     setNotes('');
+    void refreshSaleTagCatalog();
     await load();
   }
 
@@ -136,6 +138,7 @@ export default function EventsPage() {
     }
     toast.success('Event updated');
     setEditingId(null);
+    void refreshSaleTagCatalog();
     await load();
   }
 
@@ -153,6 +156,7 @@ export default function EventsPage() {
     }
     toast.success(`“${target.label}” deleted. Its sales and expenses are on General.`);
     if (editingId === target.id) setEditingId(null);
+    void refreshSaleTagCatalog();
     await load();
   }
 

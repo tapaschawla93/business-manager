@@ -32,6 +32,7 @@ export function ExpenseList({
   onToggleSelect,
   onToggleSelectAll,
   tags = [],
+  defaultTagId,
   onChangeTag,
 }: {
   expenses: Expense[];
@@ -43,6 +44,7 @@ export function ExpenseList({
   onToggleSelect: (id: string, checked: boolean) => void;
   onToggleSelectAll: (checked: boolean) => void;
   tags?: SaleTag[];
+  defaultTagId?: string | null;
   onChangeTag?: (expenseId: string, tagId: string) => void;
 }) {
   const allSelected = expenses.length > 0 && selectedIds.size === expenses.length;
@@ -65,7 +67,13 @@ export function ExpenseList({
         ) : (
           <>
             <div className="px-0.5 md:hidden">
-              <ExpenseMobileList expenses={expenses} onArchive={onArchive} tags={tags} onChangeTag={onChangeTag} />
+              <ExpenseMobileList
+                expenses={expenses}
+                onArchive={onArchive}
+                tags={tags}
+                defaultTagId={defaultTagId}
+                onChangeTag={onChangeTag}
+              />
             </div>
             <div className="hidden md:block">
               <div className="overflow-x-auto">
@@ -112,6 +120,7 @@ export function ExpenseList({
                           {onChangeTag ? (
                             <EntryTagSelect
                               tags={tags}
+                              defaultTagId={defaultTagId}
                               value={row.expense_tag_id}
                               ariaLabel={`Tag for ${row.item_description}`}
                               onChange={(tagId) => onChangeTag(row.id, tagId)}

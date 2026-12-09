@@ -34,10 +34,11 @@ type Props = {
   expenses: Expense[];
   onArchive: (row: Expense) => void;
   tags?: SaleTag[];
+  defaultTagId?: string | null;
   onChangeTag?: (expenseId: string, tagId: string) => void;
 };
 
-export function ExpenseMobileList({ expenses, onArchive, tags = [], onChangeTag }: Props) {
+export function ExpenseMobileList({ expenses, onArchive, tags = [], defaultTagId, onChangeTag }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
@@ -134,6 +135,7 @@ export function ExpenseMobileList({ expenses, onArchive, tags = [], onChangeTag 
                     <p className="text-[11px] font-medium text-muted-foreground">Tag</p>
                     <EntryTagSelect
                       tags={tags}
+                      defaultTagId={defaultTagId}
                       value={row.expense_tag_id}
                       ariaLabel={`Tag for ${row.item_description}`}
                       onChange={(tagId) => onChangeTag(row.id, tagId)}

@@ -30,6 +30,7 @@ import { eventProfitAndLoss } from '@/lib/events/totals';
 import { expenseCalendarDate } from '@/lib/expenses/expenseDate';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { archiveSaleTag, assignExpenseTag, assignSaleTag, fetchSaleTags, updateEventDetails } from '@/lib/queries/saleTags';
+import { refreshSaleTagCatalog } from '@/lib/tags/saleTagCatalogClient';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { Product } from '@/lib/types/product';
 import type { SaleTag } from '@/lib/types/saleTag';
@@ -381,6 +382,7 @@ export default function EventDetailPage() {
     }
     toast.success('Event updated');
     setEditingEvent(false);
+    void refreshSaleTagCatalog();
     await load();
   }
 
@@ -395,6 +397,7 @@ export default function EventDetailPage() {
       return;
     }
     toast.success('Event deleted. Its sales and expenses are on General.');
+    void refreshSaleTagCatalog();
     router.replace('/events');
   }
 
