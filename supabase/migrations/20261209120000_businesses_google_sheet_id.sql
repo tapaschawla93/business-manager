@@ -27,3 +27,8 @@ alter table public.businesses
     google_sheet_id is null
     or google_sheet_id ~ '^[A-Za-z0-9_-]{20,128}$'
   );
+
+-- One spreadsheet id can belong to only one business. Null stays allowed (not configured).
+create unique index if not exists businesses_google_sheet_id_uidx
+  on public.businesses (google_sheet_id)
+  where google_sheet_id is not null;

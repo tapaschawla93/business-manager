@@ -52,6 +52,10 @@ alter table public.businesses
     or google_sheet_id ~ '^[A-Za-z0-9_-]{20,128}$'
   );
 
+create unique index if not exists businesses_google_sheet_id_uidx
+  on public.businesses (google_sheet_id)
+  where google_sheet_id is not null;
+
 -- -----------------------------------------------------------------------------
 -- 1b) Sale tags (tenant dictionary; FK targets wired after sales/expenses exist)
 -- -----------------------------------------------------------------------------

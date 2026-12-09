@@ -1,5 +1,6 @@
 import { normalizePhoneDigits } from '@/lib/queries/customers';
 import { formatIstTimestamp, toIstYmd } from '@/lib/googleSheet/dates';
+import { grossProfitInr, GROSS_PROFIT_LABEL, netProfitInr, NET_PROFIT_LABEL, productCostInr, PRODUCT_COST_LABEL, sumInr } from '@/lib/googleSheet/profit';
 import { APP_WRITE_TABS, type AppWriteTab } from '@/lib/googleSheet/tabs';
 import type {
   Cell,
@@ -8,7 +9,6 @@ import type {
   ExportExpense,
   ExportInventoryItem,
   ExportProduct,
-  ExportSaleItem,
   ExportTag,
   Grid,
 } from '@/lib/googleSheet/types';
@@ -106,10 +106,6 @@ function productLabel(name: string | null | undefined, variant: string | null | 
   const base = text(name) || 'Unknown product';
   const extra = text(variant);
   return extra ? `${base} (${extra})` : base;
-}
-
-function sumNumbers(values: Array<number | ''>): number {
-  return values.reduce<number>((total, value) => total + (value === '' ? 0 : value), 0);
 }
 
 function salesGrid(data: ExportData): Grid {
@@ -288,17 +284,19 @@ function tagGrid(data: ExportData): Grid {
 }
 
 function summaryGrid(data: ExportData, grids: Pick<SheetGrids, 'Sales' | 'Expenses' | 'Stock' | 'Customers' | 'Tags & Events'>, copiedAt: Date): Grid {
-  const salesTotal = sumNumbers(data.sales.map((sale) => inrNumber(sale.total_amount)));
-  const expenseTotal = sumNumbers(data.expenses.map((expense: ExportExpense) => inrNumber(expense.total_amount)));
-  const profitTotal = sumNumbers(data.saleItems.map((item: ExportSaleItem) => inrNumber(item.profit)));
+  const salesTotal = sumInr(data.sales.map((sale) => sale.total_amount));
+  const expenseTotal = sumInr(data.expenses.map((expense: ExportExpense) => expense.total_amount));
+  const productCost = productCostInr(data.saleItems);
   return [
     ['Field', 'Value'],
     ['Last copied (IST)', formatIstTimestamp(copiedAt)],
     ['Business', data.businessName],
     ['Sales line items', Math.max(0, grids.Sales.length - 1)],
     ['Sales total (INR)', salesTotal],
+    [PRODUCT_COST_LABEL, productCost],
+    [GROSS_PROFIT_LABEL, grossProfitInr(salesTotal, productCost)],
     ['Expenses total (INR)', expenseTotal],
-    ['Profit (INR)', profitTotal],
+    [NET_PROFIT_LABEL, netProfitInr(salesTotal, expenseTotal)],
     ['Customers', Math.max(0, grids.Customers.length - 1)],
     ['Stock rows', Math.max(0, grids.Stock.length - 1)],
     ['Tags and events', Math.max(0, grids['Tags & Events'].length - 1)],

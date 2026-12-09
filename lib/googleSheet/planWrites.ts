@@ -40,7 +40,37 @@ export function titleFromRange(range: string): string {
  * Notes is created when missing and is never cleared or written.
  * Every other existing title is absent from the plan.
  */
+export type TitleClash = { appTab: string; existingTitle: string };
+
+/** Google treats tab titles as case-insensitive. A different-case name is the user's tab. */
+export function findTitleClashes(existingTitles: readonly string[]): TitleClash[] {
+  const owned = [...APP_WRITE_TABS, NOTES_TAB];
+  const clashes: TitleClash[] = [];
+  for (const appTab of owned) {
+    const folded = appTab.toLowerCase();
+    for (const existingTitle of existingTitles) {
+      if (existingTitle !== appTab && existingTitle.toLowerCase() === folded) {
+        clashes.push({ appTab, existingTitle });
+      }
+    }
+  }
+  return clashes;
+}
+
+export function messageForTitleClashes(clashes: readonly TitleClash[]): string {
+  if (clashes.length === 1) {
+    const clash = clashes[0];
+    return `A tab named "${clash.existingTitle}" uses the same name as the app tab "${clash.appTab}", apart from capital letters. Rename "${clash.existingTitle}" in your Google Sheet, then try the copy again. The app will not change that tab.`;
+  }
+  const list = clashes.map((clash) => `"${clash.existingTitle}" (same as "${clash.appTab}")`).join(', ');
+  return `These tabs use the same names as the app tabs, apart from capital letters: ${list}. Rename them in your Google Sheet, then try the copy again. The app will not change them.`;
+}
+
 export function planSheetWrites(existingTitles: readonly string[], grids: SheetGrids): SheetWritePlan {
+  const clashes = findTitleClashes(existingTitles);
+  if (clashes.length > 0) {
+    throw new SheetCopyError(messageForTitleClashes(clashes), 'google');
+  }
   const existing = new Set(existingTitles);
   const createTitles: string[] = [];
   for (const title of APP_WRITE_TABS) {

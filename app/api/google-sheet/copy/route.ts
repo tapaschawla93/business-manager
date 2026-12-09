@@ -52,7 +52,7 @@ export async function POST(req: Request) {
           { copiedAt, businessId: prepared.businessId },
         );
         send({ phase: 'write', message: WRITE });
-        await writeOwnedTabs(createSheetsClient(prepared.credentials), prepared.sheetId, grids);
+        await writeOwnedTabs(createSheetsClient(prepared.credentials), prepared.sheetId, grids, prepared.businessId);
         const { error: stampError } = await prepared.supabase
           .from('businesses')
           .update({ google_sheet_copied_at: copiedAt.toISOString() })

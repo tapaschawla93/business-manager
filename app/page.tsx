@@ -44,6 +44,8 @@ import { toast } from 'sonner';
 import { downloadBackupWorkbook } from '@/lib/excel/downloadBackupWorkbook';
 import { downloadSheetCopy } from '@/lib/googleSheet/downloadSheetCopy';
 import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
+import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
+import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -97,6 +99,7 @@ export default function HomePage() {
   const restoreUploadRef = useRef<HTMLInputElement>(null);
   const [excelBusy, setExcelBusy] = useState<'backup' | 'restore' | 'sheet' | null>(null);
   const [sheetCopyOpen, setSheetCopyOpen] = useState(false);
+  const sheetCopyState = useGoogleSheetCopyReady(session.kind);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -314,13 +317,13 @@ export default function HomePage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem
-                  onSelect={() => {
+                <GoogleSheetCopyEntry
+                  presentation="menu"
+                  state={sheetCopyState}
+                  onCopy={() => {
                     window.setTimeout(() => setSheetCopyOpen(true), 0);
                   }}
-                >
-                  Copy to Google Sheet now
-                </DropdownMenuItem>
+                />
                 <DropdownMenuItem onSelect={() => void handleSheetExcel()} disabled={excelBusy !== null}>
                   Download as Excel file
                 </DropdownMenuItem>

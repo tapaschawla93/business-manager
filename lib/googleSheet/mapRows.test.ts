@@ -329,7 +329,10 @@ describe('current business export', () => {
     expect(summaryValue('Business')).toBe('Mine');
     expect(summaryValue('Sales total (INR)')).toBe(150.5);
     expect(summaryValue('Expenses total (INR)')).toBe(200);
-    expect(summaryValue('Profit (INR)')).toBe(25);
+    expect(summaryValue('Product cost (INR)')).toBe(84);
+    expect(summaryValue('Gross profit (sales − product cost)')).toBe(66.5);
+    expect(summaryValue('Net profit (sales − expenses)')).toBe(-49.5);
+    expect(summaryValue('Profit (INR)')).toBeUndefined();
     expect(summaryValue('Sales line items')).toBe(2);
   });
 });

@@ -6,6 +6,7 @@ import { Copy, Download } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { formatIstTimestamp } from '@/lib/googleSheet/dates';
 import { downloadSheetCopy } from '@/lib/googleSheet/downloadSheetCopy';
+import { DUPLICATE_SHEET_MESSAGE, isDuplicateSheetId } from '@/lib/googleSheet/copyAvailability';
 import { isMissingSheetColumn } from '@/lib/googleSheet/errors';
 import { googleSheetUrl, parseGoogleSheetId } from '@/lib/googleSheet/parseSheetId';
 import { SHEET_OVERWRITE_WARNING } from '@/lib/googleSheet/tabs';
@@ -123,12 +124,19 @@ export function GoogleSheetBackupCard({ businessId }: { businessId: string | nul
         setColumnMissing(true);
         return;
       }
+      if (isDuplicateSheetId(error.message)) {
+        toast.error(DUPLICATE_SHEET_MESSAGE);
+        return;
+      }
       toast.error(error.message);
       return;
     }
     setSavedSheetId(id);
     setSheetUrl(id ? googleSheetUrl(id) : '');
     toast.success(id ? 'Sheet link saved' : 'Sheet link cleared');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('bizmanager:google-sheet-updated'));
+    }
   }
 
   async function downloadExcel() {

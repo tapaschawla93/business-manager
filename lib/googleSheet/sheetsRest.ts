@@ -2,6 +2,7 @@ import { JWT } from 'google-auth-library';
 import { SheetCopyError, codeForGoogleStatus, messageForGoogleStatus } from '@/lib/googleSheet/errors';
 import { chunkValueUpdates, type ValueUpdate } from '@/lib/googleSheet/planWrites';
 import type { ServiceAccountCredentials } from '@/lib/googleSheet/serviceAccount';
+import { businessIdFromMarkerSearch, businessMarkerSearchBody, businessMarkerStampBody } from '@/lib/googleSheet/sheetMarker';
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 /** Many rows per values.batchUpdate call. Never one HTTP request per row. */
@@ -12,6 +13,8 @@ export type SheetsClient = {
   addSheets(spreadsheetId: string, titles: string[]): Promise<void>;
   batchClear(spreadsheetId: string, ranges: string[]): Promise<void>;
   batchUpdateValues(spreadsheetId: string, data: ValueUpdate[]): Promise<void>;
+  getBusinessMarker(spreadsheetId: string): Promise<string | null>;
+  stampBusinessMarker(spreadsheetId: string, businessId: string): Promise<void>;
 };
 
 export function addSheetBody(titles: string[]): { requests: Array<{ addSheet: { properties: { title: string } } }> } {
@@ -101,6 +104,16 @@ export function createSheetsClient(credentials: ServiceAccountCredentials): Shee
         const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`;
         await sheetsFetch(jwt, url, { method: 'POST', body: JSON.stringify(batchUpdateBody(batch)) });
       }
+    },
+    async getBusinessMarker(spreadsheetId) {
+      const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/developerMetadata:search`;
+      const res = await sheetsFetch(jwt, url, { method: 'POST', body: JSON.stringify(businessMarkerSearchBody()) });
+      const json = (await res.json()) as Parameters<typeof businessIdFromMarkerSearch>[0];
+      return businessIdFromMarkerSearch(json);
+    },
+    async stampBusinessMarker(spreadsheetId, businessId) {
+      const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`;
+      await sheetsFetch(jwt, url, { method: 'POST', body: JSON.stringify(businessMarkerStampBody(businessId)) });
     },
   };
 }

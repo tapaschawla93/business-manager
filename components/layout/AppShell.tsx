@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { FileSpreadsheet, LogOut, Menu, TrendingUp, X } from 'lucide-react';
+import { LogOut, Menu, TrendingUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { devError } from '@/lib/devLog';
@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
+import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
+import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
 
 function initialsFromEmail(email: string): string {
   const local = email.split('@')[0] ?? email;
@@ -62,6 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [businessNameLoading, setBusinessNameLoading] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sheetCopyOpen, setSheetCopyOpen] = useState(false);
+  const sheetCopyState = useGoogleSheetCopyReady(pathname);
 
   /** Single auth listener: keep email in sync; reload sidebar on sign-in/out/user updates, not on every token refresh. */
   useEffect(() => {
@@ -224,15 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-auto space-y-2 border-t border-border/70 p-4">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-10 w-full justify-start font-semibold"
-            onClick={() => setSheetCopyOpen(true)}
-          >
-            <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
-            Copy to Google Sheet now
-          </Button>
+          <GoogleSheetCopyEntry presentation="sidebar" state={sheetCopyState} onCopy={() => setSheetCopyOpen(true)} />
           <Button
             type="button"
             variant="ghost"
@@ -314,18 +309,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ShellNavLinks pathname={pathname} onNavigate={() => setMobileNavOpen(false)} />
           </nav>
           <div className="mt-auto space-y-2 border-t border-border/70 p-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 w-full justify-start font-semibold"
-              onClick={() => {
+            <GoogleSheetCopyEntry
+              presentation="sidebar"
+              state={sheetCopyState}
+              onCopy={() => {
                 setMobileNavOpen(false);
                 setSheetCopyOpen(true);
               }}
-            >
-              <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
-              Copy to Google Sheet now
-            </Button>
+              onNavigate={() => setMobileNavOpen(false)}
+            />
             <Button
               type="button"
               variant="ghost"
