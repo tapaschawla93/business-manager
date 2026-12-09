@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Toaster } from '@/components/ui/sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { MissingSupabaseConfig } from '@/components/MissingSupabaseConfig';
+import { SaleTagCatalogRefresh } from '@/components/saleTags/useSaleTagCatalog';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 
 /**
@@ -30,6 +31,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       ) : (
         <AppShell>{children}</AppShell>
       )}
+      {isAuthStandalone ? null : <SaleTagCatalogRefresh />}
       <Toaster position="top-center" richColors closeButton />
     </>
   );

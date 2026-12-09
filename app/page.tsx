@@ -18,8 +18,7 @@ import {
   type TopProductsPayload,
 } from '@/lib/queries/dashboard';
 import { sortTagsForMenus } from '@/lib/events/sortEvents';
-import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { PageHeader } from '@/components/PageHeader';
 import { KPICard } from '@/components/dashboard/KPICard';
@@ -81,8 +80,9 @@ export default function HomePage() {
   const [topProducts, setTopProducts] = useState<TopProductsPayload | null>(null);
   const [monthlyPerformance, setMonthlyPerformance] = useState<MonthlyPerformanceRow[] | null>(null);
   const [dashboardSaleTagId, setDashboardSaleTagId] = useState<DashboardTagFilter>(null);
-  const [dashboardTags, setDashboardTags] = useState<SaleTag[]>([]);
-  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
+  const catalog = useSaleTagCatalog();
+  const dashboardTags = catalog.tags;
+  const defaultSaleTagId = catalog.defaultTagId;
 
   const loadDashboardGenRef = useRef(0);
   const restoreUploadRef = useRef<HTMLInputElement>(null);
@@ -91,30 +91,6 @@ export default function HomePage() {
   useEffect(() => {
     if (!sessionReady) return;
     setAppliedRange(defaultDashboardYtdRange());
-  }, [sessionReady]);
-
-  useEffect(() => {
-    if (!sessionReady) return;
-    let cancelled = false;
-    void (async () => {
-      const supabase = getSupabaseClient();
-      const [{ data, error: tErr }, defRes] = await Promise.all([
-        fetchSaleTags(supabase),
-        fetchDefaultSaleTagId(supabase),
-      ]);
-      if (cancelled) return;
-      if (tErr) {
-        toast.error(tErr.message);
-        setDashboardTags([]);
-        return;
-      }
-      if (defRes.error) toast.error(defRes.error.message);
-      setDefaultSaleTagId(defRes.data);
-      setDashboardTags(data ?? []);
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, [sessionReady]);
 
   const loadDashboard = useCallback(async (range: DashboardDateRange, saleTagId: DashboardTagFilter) => {

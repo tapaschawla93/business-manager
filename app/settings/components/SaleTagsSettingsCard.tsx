@@ -1,13 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import {
   archiveSaleTag,
   createSaleTag,
-  fetchDefaultSaleTagId,
-  fetchSaleTags,
   GENERAL_EVENT_NAME_ERROR,
   GENERAL_RENAME_ERROR,
   isProtectedSaleTag,
@@ -16,6 +14,8 @@ import {
   updateSaleTagEvent,
 } from '@/lib/queries/saleTags';
 import { isGeneralTagLabel } from '@/lib/events/sortEvents';
+import { refreshSaleTagCatalog } from '@/lib/tags/saleTagCatalogClient';
+import { useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,33 +23,11 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 
 export function SaleTagsSettingsCard({ businessId }: { businessId: string | null }) {
-  const [tags, setTags] = useState<SaleTag[]>([]);
-  const [defaultId, setDefaultId] = useState<string | null>(null);
+  const catalog = useSaleTagCatalog();
+  const tags = catalog.tags;
+  const defaultId = catalog.defaultTagId;
   const [newLabel, setNewLabel] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const refresh = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    const [{ data: list, error: e1 }, { data: def, error: e2 }] = await Promise.all([
-      fetchSaleTags(supabase),
-      fetchDefaultSaleTagId(supabase),
-    ]);
-    if (e1) {
-      toast.error(e1.message);
-      return;
-    }
-    if (e2) {
-      toast.error(e2.message);
-      return;
-    }
-    setTags(list ?? []);
-    setDefaultId(def);
-  }, []);
-
-  useEffect(() => {
-    if (!businessId) return;
-    void refresh();
-  }, [businessId, refresh]);
 
   async function handleCreate() {
     if (!businessId) return;
@@ -65,7 +43,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
     }
     setNewLabel('');
     toast.success('Tag created');
-    await refresh();
+    await refreshSaleTagCatalog();
   }
 
   async function handleSetDefault(tagId: string) {
@@ -78,8 +56,8 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
       toast.error(error.message);
       return;
     }
-    setDefaultId(tagId);
     toast.success('Default tag updated');
+    await refreshSaleTagCatalog();
   }
 
   async function handleRename(tagId: string, label: string): Promise<boolean> {
@@ -101,7 +79,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
       return false;
     }
     toast.success('Tag renamed');
-    await refresh();
+    await refreshSaleTagCatalog();
     return true;
   }
 
@@ -123,7 +101,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
       return;
     }
     toast.success(patch.is_event ? 'Event details saved' : 'Tag is no longer an event');
-    await refresh();
+    await refreshSaleTagCatalog();
   }
 
   async function handleArchive(tagId: string) {
@@ -147,7 +125,7 @@ export function SaleTagsSettingsCard({ businessId }: { businessId: string | null
       return;
     }
     toast.success('Tag deleted');
-    await refresh();
+    await refreshSaleTagCatalog();
   }
 
   if (!businessId) return null;

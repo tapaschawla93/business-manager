@@ -54,7 +54,7 @@ function mapTag(row: SaleTag): SaleTag {
  * (any capitalization), otherwise the first tag. Does not create tags.
  */
 export function pickBusinessDefaultTagId(
-  tags: Array<{ id: string; label: string }>,
+  tags: readonly { id: string; label: string }[],
   defaultId: string | null | undefined,
 ): string | null {
   if (defaultId && tags.some((t) => t.id === defaultId)) return defaultId;
