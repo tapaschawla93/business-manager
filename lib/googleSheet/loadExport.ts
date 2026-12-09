@@ -15,13 +15,13 @@ import type {
 const PAGE_SIZE = 1000;
 const SALE_ITEM_CHUNK = 200;
 
-type PageResult<T> = { data: T[] | null; error: { message: string } | null };
+type PageResult<T> = { data: T[] | null; error: { message: string; code?: string | null } | null };
 
 async function fetchPages<T>(run: (from: number, to: number) => PromiseLike<PageResult<T>>): Promise<T[]> {
   const rows: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await run(from, from + PAGE_SIZE - 1);
-    if (error) throw new SheetCopyError(plainReadError(error.message), 'read');
+    if (error) throw new SheetCopyError(plainReadError(error), 'read');
     const page = data ?? [];
     rows.push(...page);
     if (page.length < PAGE_SIZE) break;
@@ -57,7 +57,7 @@ export async function loadExportData(supabase: SupabaseClient, businessId: strin
     .select('id, name')
     .eq('id', businessId)
     .maybeSingle();
-  if (businessError) throw new SheetCopyError(plainReadError(businessError.message), 'read');
+  if (businessError) throw new SheetCopyError(plainReadError(businessError), 'read');
   if (!business || business.id !== businessId) {
     throw new SheetCopyError('This account is not linked to a business.', 'no_business');
   }

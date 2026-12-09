@@ -65,6 +65,7 @@ describe('dashboard profit formulas', () => {
     };
     const summary = buildSheetGrids(data, { copiedAt: new Date('2026-12-09T13:34:05.000Z'), businessId: 'biz-a' }).Summary;
     const value = (field: string) => summary.find((row) => row[0] === field)?.[1];
+    expect(value('Scope')).toBe('All time, all tags');
     expect(value('Product cost (INR)')).toBe(30);
     expect(value('Gross profit (sales − product cost)')).toBe(grossProfitInr(100, 30));
     expect(value('Gross profit (sales − product cost)')).toBe(70);

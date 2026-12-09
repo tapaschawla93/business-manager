@@ -23,7 +23,7 @@ export async function prepareSheetCopy(accessToken: string, requestedBusinessId:
     .select('business_id')
     .eq('id', userId)
     .maybeSingle();
-  if (profileError) throw new SheetCopyError(plainReadError(profileError.message), 'read');
+  if (profileError) throw new SheetCopyError(plainReadError(profileError), 'read');
   const sessionBusinessId = (profile?.business_id as string | undefined) ?? null;
 
   const account = readServiceAccount(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
@@ -35,7 +35,7 @@ export async function prepareSheetCopy(accessToken: string, requestedBusinessId:
       .select('id, name, google_sheet_id')
       .eq('id', sessionBusinessId)
       .maybeSingle();
-    if (businessError) throw new SheetCopyError(plainReadError(businessError.message), 'read');
+    if (businessError) throw new SheetCopyError(plainReadError(businessError), 'read');
     if (!business || business.id !== sessionBusinessId) {
       throw new SheetCopyError('This account is not linked to a business.', 'no_business');
     }

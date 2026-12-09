@@ -9,6 +9,8 @@
 export const GROSS_PROFIT_LABEL = 'Gross profit (sales − product cost)';
 export const NET_PROFIT_LABEL = 'Net profit (sales − expenses)';
 export const PRODUCT_COST_LABEL = 'Product cost (INR)';
+/** Whole-business copy, not the dashboard's selected period or tag. */
+export const SUMMARY_SCOPE = 'All time, all tags';
 
 function inrAmount(value: number | string | null | undefined): number | '' {
   if (typeof value === 'number') return Number.isFinite(value) ? value : '';

@@ -327,6 +327,7 @@ describe('current business export', () => {
     };
     expect(summaryValue('Last copied (IST)')).toBe('2026-12-09 19:04:05 IST');
     expect(summaryValue('Business')).toBe('Mine');
+    expect(summaryValue('Scope')).toBe('All time, all tags');
     expect(summaryValue('Sales total (INR)')).toBe(150.5);
     expect(summaryValue('Expenses total (INR)')).toBe(200);
     expect(summaryValue('Product cost (INR)')).toBe(84);

@@ -6,8 +6,7 @@ import { Copy, Download } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { formatIstTimestamp } from '@/lib/googleSheet/dates';
 import { downloadSheetCopy } from '@/lib/googleSheet/downloadSheetCopy';
-import { DUPLICATE_SHEET_MESSAGE, isDuplicateSheetId } from '@/lib/googleSheet/copyAvailability';
-import { isMissingSheetColumn } from '@/lib/googleSheet/errors';
+import { isDuplicateSheetError, isMissingSheetColumn, sheetSaveFeedback } from '@/lib/googleSheet/errors';
 import { googleSheetUrl, parseGoogleSheetId } from '@/lib/googleSheet/parseSheetId';
 import { SHEET_OVERWRITE_WARNING } from '@/lib/googleSheet/tabs';
 import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
@@ -76,7 +75,9 @@ export function GoogleSheetBackupCard({ businessId }: { businessId: string | nul
 
     const { data, error } = await businessPromise;
     if (error) {
-      if (isMissingSheetColumn(error.message)) {
+      if (isDuplicateSheetError(error)) {
+        toast.error(sheetSaveFeedback(error).message);
+      } else if (isMissingSheetColumn(error)) {
         setColumnMissing(true);
       } else {
         toast.error(error.message);
@@ -120,15 +121,7 @@ export function GoogleSheetBackupCard({ businessId }: { businessId: string | nul
     const { error } = await getSupabaseClient().from('businesses').update({ google_sheet_id: id }).eq('id', businessId);
     setSaving(false);
     if (error) {
-      if (isMissingSheetColumn(error.message)) {
-        setColumnMissing(true);
-        return;
-      }
-      if (isDuplicateSheetId(error.message)) {
-        toast.error(DUPLICATE_SHEET_MESSAGE);
-        return;
-      }
-      toast.error(error.message);
+      toast.error(sheetSaveFeedback(error).message);
       return;
     }
     setSavedSheetId(id);

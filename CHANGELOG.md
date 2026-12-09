@@ -22,6 +22,7 @@ All notable changes to this project are documented here. Format loosely follows 
 
 ### Fixed
 
+- **Google Sheet link save:** a sheet already used by another business (unique violation `23505`) shows the duplicate message. It is no longer treated as a missing column, and the link you typed stays in the box. Summary figures are marked **All time, all tags**.
 - **`next build` on Products:** `filteredProducts` was listed in an effect dependency before its `useMemo`.
 
 ## [Unreleased — previous notes]

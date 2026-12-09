@@ -1,6 +1,6 @@
 import { normalizePhoneDigits } from '@/lib/queries/customers';
 import { formatIstTimestamp, toIstYmd } from '@/lib/googleSheet/dates';
-import { grossProfitInr, GROSS_PROFIT_LABEL, netProfitInr, NET_PROFIT_LABEL, productCostInr, PRODUCT_COST_LABEL, sumInr } from '@/lib/googleSheet/profit';
+import { grossProfitInr, GROSS_PROFIT_LABEL, netProfitInr, NET_PROFIT_LABEL, productCostInr, PRODUCT_COST_LABEL, SUMMARY_SCOPE, sumInr } from '@/lib/googleSheet/profit';
 import { APP_WRITE_TABS, type AppWriteTab } from '@/lib/googleSheet/tabs';
 import type {
   Cell,
@@ -291,6 +291,7 @@ function summaryGrid(data: ExportData, grids: Pick<SheetGrids, 'Sales' | 'Expens
     ['Field', 'Value'],
     ['Last copied (IST)', formatIstTimestamp(copiedAt)],
     ['Business', data.businessName],
+    ['Scope', SUMMARY_SCOPE],
     ['Sales line items', Math.max(0, grids.Sales.length - 1)],
     ['Sales total (INR)', salesTotal],
     [PRODUCT_COST_LABEL, productCost],

@@ -1,3 +1,5 @@
+import { DUPLICATE_SHEET_MESSAGE } from '@/lib/googleSheet/copyAvailability';
+
 export type SheetCopyCode =
   | 'unauthenticated'
   | 'no_business'
@@ -19,17 +21,46 @@ export class SheetCopyError extends Error {
   }
 }
 
-export function isMissingSheetColumn(message: string): boolean {
-  const m = message.toLowerCase();
-  return m.includes('google_sheet_id') || m.includes('google_sheet_copied_at');
+export type DbErrorLike = { code?: string | null; message?: string | null };
+
+const MISSING_COLUMN_MESSAGE =
+  'The Google Sheet column is missing in the database. Run the migration SQL in Supabase, then try again.';
+
+/** Unique violation, including the partial index on google_sheet_id. Checked before a missing-column guess. */
+export function isDuplicateSheetError(error: DbErrorLike): boolean {
+  const code = (error.code ?? '').trim();
+  const message = (error.message ?? '').toLowerCase();
+  return code === '23505' || message.includes('businesses_google_sheet_id_uidx');
+}
+
+/** Missing column only. A message that merely mentions google_sheet_id is not enough. */
+export function isMissingSheetColumn(error: DbErrorLike): boolean {
+  const code = (error.code ?? '').trim().toUpperCase();
+  return code === '42703' || code === 'PGRST204';
+}
+
+export function sheetSaveFeedback(error: DbErrorLike): { message: string; hideLinkBox: boolean } {
+  if (isDuplicateSheetError(error)) {
+    return {
+      message: DUPLICATE_SHEET_MESSAGE,
+      hideLinkBox: false,
+    };
+  }
+  if (isMissingSheetColumn(error)) {
+    return { message: MISSING_COLUMN_MESSAGE, hideLinkBox: false };
+  }
+  const message = (error.message ?? '').trim();
+  return { message: message || 'Could not save the sheet link.', hideLinkBox: false };
 }
 
 /** User-facing text for a PostgREST/Postgres read. Does not echo the raw error. */
-export function plainReadError(message: string): string {
-  if (isMissingSheetColumn(message)) {
-    return 'The Google Sheet column is missing in the database. Run the migration SQL in Supabase, then try again.';
+export function plainReadError(error: string | DbErrorLike): string {
+  const record: DbErrorLike = typeof error === 'string' ? { message: error } : error;
+  if (isDuplicateSheetError(record)) {
+    return DUPLICATE_SHEET_MESSAGE;
   }
-  const m = message.toLowerCase();
+  if (isMissingSheetColumn(record)) return MISSING_COLUMN_MESSAGE;
+  const m = (record.message ?? '').toLowerCase();
   if (m.includes('permission') || m.includes('row-level') || m.includes('jwt') || m.includes('not authenticated')) {
     return 'You do not have access to this business.';
   }

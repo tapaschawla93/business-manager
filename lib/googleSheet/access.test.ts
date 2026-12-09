@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decideCopyAccess } from '@/lib/googleSheet/access';
-import { messageForGoogleStatus, plainReadError } from '@/lib/googleSheet/errors';
+import { isDuplicateSheetError, isMissingSheetColumn, messageForGoogleStatus, plainReadError, sheetSaveFeedback } from '@/lib/googleSheet/errors';
 import { googleSheetUrl, parseGoogleSheetId, safeGoogleSheetUrl } from '@/lib/googleSheet/parseSheetId';
 import { parseServiceAccount, serviceAccountPublicStatus } from '@/lib/googleSheet/serviceAccount';
 import { fetchWithUserAccessToken } from '@/lib/googleSheet/userClient';
@@ -99,11 +99,60 @@ describe('Google and database errors', () => {
     expect(messageForGoogleStatus(403, 'PERMISSION_DENIED')).toMatch(/not shared/);
     expect(messageForGoogleStatus(404, 'NOT_FOUND')).toMatch(/not found/);
     expect(messageForGoogleStatus(429, null)).toMatch(/busy/);
-    expect(plainReadError("Could not find the 'google_sheet_id' column of 'businesses' in the schema cache")).toMatch(
-      /migration SQL/,
-    );
+    expect(
+      plainReadError({
+        code: 'PGRST204',
+        message: "Could not find the 'google_sheet_id' column of 'businesses' in the schema cache",
+      }),
+    ).toMatch(/migration SQL/);
+    expect(
+      plainReadError({
+        code: '42703',
+        message: 'column google_sheet_id of relation businesses does not exist',
+      }),
+    ).toMatch(/migration SQL/);
+    expect(
+      plainReadError({
+        message: "Could not find the 'google_sheet_id' column of 'businesses' in the schema cache",
+      }),
+    ).not.toMatch(/migration SQL/);
     expect(plainReadError('permission denied for table sales')).toMatch(/do not have access/);
     expect(plainReadError('connection reset')).not.toMatch(/connection reset/);
+  });
+});
+
+describe('saving a sheet link', () => {
+  const uniqueViolation = {
+    code: '23505',
+    message:
+      'duplicate key value violates unique constraint "businesses_google_sheet_id_uidx"',
+  };
+
+  it('treats a unique violation as a duplicate sheet, not a missing column, and keeps the link box', () => {
+    expect(isDuplicateSheetError(uniqueViolation)).toBe(true);
+    expect(isMissingSheetColumn(uniqueViolation)).toBe(false);
+    const feedback = sheetSaveFeedback(uniqueViolation);
+    expect(feedback.message).toMatch(/already used by another business/);
+    expect(feedback.message).not.toMatch(/migration SQL/);
+    expect(feedback.hideLinkBox).toBe(false);
+    expect(
+      sheetSaveFeedback({
+        message: 'duplicate key value violates unique constraint "businesses_google_sheet_id_uidx"',
+      }).message,
+    ).toMatch(/already used by another business/);
+    expect(isMissingSheetColumn({ code: '42703', message: 'column google_sheet_id does not exist' })).toBe(true);
+    expect(
+      isMissingSheetColumn({
+        code: 'PGRST204',
+        message: "Could not find the 'google_sheet_id' column of 'businesses' in the schema cache",
+      }),
+    ).toBe(true);
+    expect(
+      isMissingSheetColumn({
+        message: "Could not find the 'google_sheet_id' column of 'businesses' in the schema cache",
+      }),
+    ).toBe(false);
+    expect(sheetSaveFeedback({ message: 'network down' }).hideLinkBox).toBe(false);
   });
 });
 
