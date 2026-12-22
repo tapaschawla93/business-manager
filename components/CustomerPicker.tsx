@@ -16,7 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
- * Saved-customer combobox for Sales (same interaction pattern as VendorPicker on Expenses).
+ * Saved-customer combobox for Sales.
  * Picking fills caller-controlled fields; clearing resets walk-in entry. `save_sale` still links
  * `customer_id` by phone when phone is present.
  */

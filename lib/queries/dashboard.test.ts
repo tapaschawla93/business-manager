@@ -4,7 +4,9 @@ import {
   defaultDashboardYtdRange,
   getDashboardKPIs,
   getMonthlyPerformance,
+  getSaleChannelRows,
   getTopProducts,
+  todayDashboardRange,
 } from '@/lib/queries/dashboard';
 
 const range = { from: '2026-01-01', to: '2026-01-31' };
@@ -30,6 +32,14 @@ describe('defaultDashboardYtdRange', () => {
     expect(r.from).toMatch(/^\d{4}-01-01$/);
     expect(r.to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(r.from <= r.to).toBe(true);
+  });
+});
+
+describe('todayDashboardRange', () => {
+  it('uses the same local calendar day for from and to', () => {
+    const r = todayDashboardRange();
+    expect(r.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r.from).toBe(r.to);
   });
 });
 
@@ -133,5 +143,47 @@ describe('getMonthlyPerformance', () => {
     const res = await getMonthlyPerformance(supabase, range, null);
     expect(res.data).toBeNull();
     expect(res.error?.message).toMatch(/Invalid RPC response from `get_monthly_performance`/);
+  });
+});
+
+describe('getSaleChannelRows', () => {
+  it('keeps historical B2B2C and null sale types for the dashboard breakdown', async () => {
+    const builder: {
+      select: ReturnType<typeof vi.fn>;
+      is: ReturnType<typeof vi.fn>;
+      gte: ReturnType<typeof vi.fn>;
+      lte: ReturnType<typeof vi.fn>;
+      eq: ReturnType<typeof vi.fn>;
+    } = {
+      select: vi.fn(),
+      is: vi.fn(),
+      gte: vi.fn(),
+      lte: vi.fn(),
+      eq: vi.fn(),
+    };
+    builder.select.mockReturnValue(builder);
+    builder.is.mockReturnValue(builder);
+    builder.gte.mockReturnValue(builder);
+    builder.lte.mockReturnValue(builder);
+    builder.eq.mockResolvedValue({
+      data: [
+        { sale_type: 'B2C', total_amount: 10 },
+        { sale_type: 'B2B2C', total_amount: 20 },
+        { sale_type: null, total_amount: '5' },
+      ],
+      error: null,
+    });
+    const from = vi.fn().mockReturnValue(builder);
+    const supabase = { from } as unknown as SupabaseClient;
+    const tag = '550e8400-e29b-41d4-a716-446655440000';
+    const res = await getSaleChannelRows(supabase, range, tag);
+    expect(from).toHaveBeenCalledWith('sales');
+    expect(builder.eq).toHaveBeenCalledWith('sale_tag_id', tag);
+    expect(res.error).toBeNull();
+    expect(res.data).toEqual([
+      { sale_type: 'B2C', total_amount: 10 },
+      { sale_type: 'B2B2C', total_amount: 20 },
+      { sale_type: null, total_amount: 5 },
+    ]);
   });
 });

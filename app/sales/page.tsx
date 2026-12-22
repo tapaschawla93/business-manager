@@ -55,6 +55,7 @@ import { useBusinessSession } from '@/lib/auth/useBusinessSession';
 import { archiveSaleWithClientFallback } from '@/lib/archiveSale';
 import { assignSaleTag, fetchDefaultSaleTagId, fetchSaleTags, pickBusinessDefaultTagId } from '@/lib/queries/saleTags';
 import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
+import { formatSaleTypeLabel } from '@/lib/sales/saleType';
 import { EntryTagSelect } from '@/components/EntryTagSelect';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
@@ -115,6 +116,15 @@ export default function SalesPage() {
     if (!ready) return;
     void load();
   }, [ready, load]);
+
+  useEffect(() => {
+    if (!ready || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new') !== '1') return;
+    setEditingSale(null);
+    setDialogOpen(true);
+    window.history.replaceState({}, '', '/sales');
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -605,7 +615,7 @@ export default function SalesPage() {
                       <TableCell className="max-w-[140px] truncate text-sm">{r.sale.customer_name ?? '—'}</TableCell>
                       <TableCell className="max-w-[120px] truncate text-sm">{r.sale.customer_phone ?? '—'}</TableCell>
                       <TableCell className="max-w-[180px] truncate text-sm">{r.sale.customer_address ?? '—'}</TableCell>
-                      <TableCell className="text-sm">{r.sale.sale_type ?? '—'}</TableCell>
+                      <TableCell className="text-sm">{formatSaleTypeLabel(r.sale.sale_type)}</TableCell>
                       <TableCell className="text-right text-sm font-bold tabular-nums">
                         {formatInrDisplay(Number(r.sale.total_amount))}
                       </TableCell>

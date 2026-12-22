@@ -108,7 +108,6 @@ export async function downloadBackupWorkbook(supabase: SupabaseClient): Promise<
     { label: 'Inventory items', error: inventoryItemsRes.error },
     { label: 'Inventory ledger', error: inventoryLedgerRes.error },
     { label: 'Customers', error: customersRes.error },
-    { label: 'Vendors', error: vendorsRes.error },
   ]);
 
   if (queryErrs.length > 0) {
@@ -123,7 +122,9 @@ export async function downloadBackupWorkbook(supabase: SupabaseClient): Promise<
   const inventoryItems = inventoryItemsRes.data ?? [];
   const inventoryLedger = inventoryLedgerRes.data ?? [];
   const customers = customersRes.data ?? [];
-  const vendors = vendorsRes.data ?? [];
+  // Keep exporting the vendors sheet when the table is present. A missing table or
+  // query error must not fail the rest of the backup.
+  const vendors = vendorsRes.error ? [] : (vendorsRes.data ?? []);
 
   const saleIdSet = new Set(sales.map((s) => s.id));
   const productById = new Map(products.map((p) => [p.id, p]));

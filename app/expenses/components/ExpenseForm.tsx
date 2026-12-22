@@ -10,15 +10,12 @@ import {
 } from '@/lib/queries/saleTags';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { toast } from 'sonner';
-import { VendorPicker } from '@/components/VendorPicker';
 import { PaymentToggle } from '@/components/PaymentToggle';
 import { ProductPicker } from '@/app/sales/components/ProductPicker';
 import { formatInrDisplay } from '@/lib/formatInr';
 import { getSupabaseClient } from '@/lib/supabaseClient';
-import { fetchActiveVendors } from '@/lib/queries/vendors';
 import type { Expense } from '@/lib/types/expense';
 import type { Product } from '@/lib/types/product';
-import type { Vendor } from '@/lib/types/vendor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -80,11 +77,9 @@ export function ExpenseForm({
   onDiscardEdit: () => void;
   onSaved: () => void | Promise<void>;
 }) {
-  const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendorDirectoryId, setVendorDirectoryId] = useState<string | null>(null);
-  const [pickerLabel, setPickerLabel] = useState<string | undefined>(undefined);
-  /** Free-text vendor when no directory row is selected. */
   const [vendorName, setVendorName] = useState('');
+  const [savedVendorName, setSavedVendorName] = useState('');
   const [itemDescription, setItemDescription] = useState('');
   const [nonInventoryAmount, setNonInventoryAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('');
@@ -122,16 +117,6 @@ export function ExpenseForm({
     setDefaultSaleTagId(defId);
   }, []);
 
-  const loadVendors = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    const { data, error: vErr } = await fetchActiveVendors(supabase, { businessId });
-    if (vErr) {
-      toast.error(vErr.message || 'Could not load vendors');
-      return;
-    }
-    setVendors(data ?? []);
-  }, [businessId]);
-
   const loadProducts = useCallback(async () => {
     const supabase = getSupabaseClient();
     const { data, error: pErr } = await supabase
@@ -148,9 +133,8 @@ export function ExpenseForm({
   }, [businessId]);
 
   useEffect(() => {
-    void loadVendors();
     void loadProducts();
-  }, [loadVendors, loadProducts]);
+  }, [loadProducts]);
 
   useEffect(() => {
     if (!businessId) return;
@@ -170,8 +154,8 @@ export function ExpenseForm({
       const stockMode = Boolean(editing.product_id && editing.update_inventory !== false);
       setIsStockPurchase(stockMode);
       setVendorName(editing.vendor_name ?? '');
+      setSavedVendorName(editing.vendor_name ?? '');
       setVendorDirectoryId(editing.vendor_id);
-      setPickerLabel(editing.vendor_id ? editing.vendor_name : undefined);
       setPaymentMode(editing.payment_mode);
       setNotes(editing.notes ?? '');
       setDateLocal(expenseToDatetimeLocal(editing.date));
@@ -195,8 +179,8 @@ export function ExpenseForm({
       return;
     }
     setVendorName('');
+    setSavedVendorName('');
     setVendorDirectoryId(null);
-    setPickerLabel(undefined);
     setItemDescription('');
     setNonInventoryAmount('');
     setExpenseCategory('');
@@ -244,8 +228,8 @@ export function ExpenseForm({
 
   function resetFormAfterNewStockExpenseSaved() {
     setVendorName('');
+    setSavedVendorName('');
     setVendorDirectoryId(null);
-    setPickerLabel(undefined);
     setQuantity('1');
     setUnitCost('');
     setPaymentMode('cash');
@@ -264,6 +248,8 @@ export function ExpenseForm({
     const dateIso = new Date(dateLocal).toISOString();
     const supabase = getSupabaseClient();
     const vendor_name = vendorName.trim();
+    const vendor_id =
+      vendorDirectoryId && vendor_name === savedVendorName.trim() ? vendorDirectoryId : null;
     const notesVal = notes.trim() === '' ? null : notes.trim();
 
     if (isStockPurchase) {
@@ -293,7 +279,7 @@ export function ExpenseForm({
       const common = {
         date: dateIso,
         vendor_name,
-        vendor_id: vendorDirectoryId,
+        vendor_id,
         item_description: itemDesc,
         product_id: productId,
         quantity: q,
@@ -363,7 +349,7 @@ export function ExpenseForm({
     const common = {
       date: dateIso,
       vendor_name,
-      vendor_id: vendorDirectoryId,
+      vendor_id,
       item_description: desc,
       product_id: null as string | null,
       quantity: 1,
@@ -404,8 +390,8 @@ export function ExpenseForm({
       }
       toast.success('Expense added');
       setVendorName('');
+      setSavedVendorName('');
       setVendorDirectoryId(null);
-      setPickerLabel(undefined);
       setItemDescription('');
       setNonInventoryAmount('');
       setExpenseCategory('');
@@ -583,31 +569,13 @@ export function ExpenseForm({
                 <PaymentToggle value={paymentMode} onChange={setPaymentMode} />
               </div>
 
-              <div className="space-y-2 sm:col-span-2">
-                <Label className="text-xs">Vendor directory (optional)</Label>
-                <VendorPicker
-                  vendors={vendors}
-                  triggerLabel={pickerLabel}
-                  onPick={(v) => {
-                    setVendorDirectoryId(v.id);
-                    setVendorName(v.name);
-                    setPickerLabel(v.name);
-                  }}
-                  onClear={() => {
-                    setVendorDirectoryId(null);
-                    setPickerLabel(undefined);
-                  }}
+              <div className="space-y-1 sm:col-span-2">
+                <Label className="text-xs">Paid to (optional)</Label>
+                <Input
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  placeholder="As on invoice"
                 />
-                {!vendorDirectoryId ? (
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Vendor name (optional)</Label>
-                    <Input
-                      value={vendorName}
-                      onChange={(e) => setVendorName(e.target.value)}
-                      placeholder="As on invoice"
-                    />
-                  </div>
-                ) : null}
               </div>
 
               <div className="sm:col-span-2">

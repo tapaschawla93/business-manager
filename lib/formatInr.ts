@@ -10,3 +10,10 @@ export function formatInrDisplay(amount: number): string {
   });
   return `₹${formatted}`;
 }
+
+/** Signed rupee display for profit/loss, e.g. `-₹1,200` for a loss month. */
+export function formatInrSigned(amount: number): string {
+  if (!Number.isFinite(amount)) return '₹—';
+  if (amount < 0) return `-${formatInrDisplay(Math.abs(amount))}`;
+  return formatInrDisplay(amount);
+}

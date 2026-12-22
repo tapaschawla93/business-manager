@@ -102,7 +102,11 @@ export async function uploadWorkbook(
       .map(keyCustomers)
       .filter((k) => k.length > 0),
   );
-  const vendorKeys = new Set(((existingVendors.data ?? []) as Record<string, unknown>[]).map(keyVendors));
+  const vendorKeys = new Set(
+    existingVendors.error
+      ? []
+      : ((existingVendors.data ?? []) as Record<string, unknown>[]).map(keyVendors),
+  );
   const salesKeys = new Set(((existingSales.data ?? []) as Record<string, unknown>[]).map(keySales));
   const expenseKeys = new Set(((existingExpenses.data ?? []) as Record<string, unknown>[]).map(keyExpenses));
 
@@ -190,27 +194,30 @@ export async function uploadWorkbook(
     }
   }
 
-  // 4) Vendors
-  for (let i = 0; i < wb.Vendors.length; i++) {
-    const row = wb.Vendors[i];
-    const key = keyVendors(row);
-    if (!key || vendorKeys.has(key)) {
-      summary.skipped += 1;
-      continue;
-    }
-    const { error } = await supabase.from('vendors').insert({
-      business_id: businessId,
-      name: String(row.name ?? '').trim(),
-      contact_person: String(row.contact_person ?? '').trim() || null,
-      phone: String(row.phone ?? '').trim() || null,
-      address: String(row.address ?? '').trim() || null,
-      notes: String(row.notes ?? '').trim() || null,
-      email: String(row.email ?? '').trim() || null,
-    });
-    if (error) summary.errors.push({ sheet: 'Vendors', row: i + 2, reason: error.message });
-    else {
-      vendorKeys.add(key);
-      summary.added += 1;
+  // 4) Vendors — restore still reads the sheet when the table exists. Skip the
+  // sheet if the vendors table cannot be queried, so restore of other sheets continues.
+  if (!existingVendors.error) {
+    for (let i = 0; i < wb.Vendors.length; i++) {
+      const row = wb.Vendors[i];
+      const key = keyVendors(row);
+      if (!key || vendorKeys.has(key)) {
+        summary.skipped += 1;
+        continue;
+      }
+      const { error } = await supabase.from('vendors').insert({
+        business_id: businessId,
+        name: String(row.name ?? '').trim(),
+        contact_person: String(row.contact_person ?? '').trim() || null,
+        phone: String(row.phone ?? '').trim() || null,
+        address: String(row.address ?? '').trim() || null,
+        notes: String(row.notes ?? '').trim() || null,
+        email: String(row.email ?? '').trim() || null,
+      });
+      if (error) summary.errors.push({ sheet: 'Vendors', row: i + 2, reason: error.message });
+      else {
+        vendorKeys.add(key);
+        summary.added += 1;
+      }
     }
   }
 
