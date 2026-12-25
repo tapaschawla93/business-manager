@@ -7,15 +7,13 @@ All notable changes to this project are documented here. Format loosely follows 
 ### Added
 
 - **Dashboard for daily use:** Record Sales and Record Expenses sit at the top, with today's sales, expenses, and net underneath. Monthly performance is a zero-baseline Revenue / Expenses chart with each month's profit labelled (losses stay negative and red). A B2B vs B2C card shows totals and share; historical `B2B2C` or blank types appear as Other / legacy only when those rows exist.
-- **Settings corner:** Settings, Products, Export backup, and Restore live in a small Settings menu. The main menu is Dashboard, Sales, Expenses, Customers, Events, Inventory, Help.
+- **Settings corner:** Settings, Products, Export backup, Restore, Copy to Google Sheet now (or Set up Google Sheet), and Download as Excel file live in a small Settings menu. The main menu is Dashboard, Sales, Expenses, Customers, Events, Inventory, Help.
+- **Google Sheet backup:** Settings stores a spreadsheet id on the business (`google_sheet_id`, unique when set). Copy to Google Sheet now replaces only the Sales, Expenses, Stock, Customers, Tags & Events, and Summary tabs. Notes is created once and then left alone. Other tabs, including a tab whose name differs only by capital letters, are not touched. The first copy stamps the sheet with the business id and later copies refuse a sheet stamped for someone else. Summary shows gross profit (sales minus product cost) and net profit (sales minus expenses), using the same formulas as the dashboard. If the service account or sheet link is missing, the menu links to Settings instead of starting a copy. Download as Excel file writes the same tabs. The owner runs `supabase/migrations/20261209120000_businesses_google_sheet_id.sql` by hand.
 
 ### Changed
 
 - **Sale type:** New sales default to B2C. The form offers B2C and B2B. Editing a historical `B2B2C` sale keeps that type unless the user changes it. No database constraint change.
 - **Vendors screens removed from the app.** The `vendors` table and `expenses.vendor_id` stay in the database. Expense save still writes `vendor_name` and keeps an existing `vendor_id` when the paid-to name is unchanged. Backup and restore still read the vendors sheet when the table is present, and they do not fail the rest of the file if that query errors.
-
-### Added
-
 - **Events (`/events`):** An event is a `sale_tags` row (`is_event`, `event_date`, `venue`, `notes`). The event **name is the tag label**. Adding an event reuses a case-insensitive existing tag and does not change `businesses.default_sale_tag_id`. Items sold call `save_sale` / `update_sale` / `archive_sale` with that tag. Costs are normal expenses with `expense_tag_id` set to that tag. `save_event_entries` plus nullable `sales.client_ref` / `expenses.client_ref` (unique per business) keeps a retry from inserting twice. Deletes confirm first.
 - **Customer search:** name, partial phone digits (`+91` and leading `0`), or event/tag label, plus an event dropdown.
 - **Inventory counts:** `inventory_items.last_counted_at` and `inventory_stock_counts`. Update count on `/inventory` sets the quantity and the timestamp. Low stock still uses `reorder_level`.
@@ -31,6 +29,7 @@ All notable changes to this project are documented here. Format loosely follows 
 
 ### Fixed
 
+- **Google Sheet link save:** a sheet already used by another business (unique violation `23505`) shows the duplicate message. It is no longer treated as a missing column, and the link you typed stays in the box. Summary figures are marked **All time, all tags**.
 - **`next build` on Products:** `filteredProducts` was listed in an effect dependency before its `useMemo`.
 
 ## [Unreleased — previous notes]

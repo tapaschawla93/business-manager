@@ -2,12 +2,15 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Download, Package2, Settings, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Package2, Settings, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { downloadBackupWorkbook } from '@/lib/excel/downloadBackupWorkbook';
 import { parseWorkbook } from '@/lib/excel/parseWorkbook';
 import { uploadWorkbook, WORKBOOK_UPLOAD_PARTIAL_APPLY_NOTE } from '@/lib/excel/uploadWorkbook';
+import { downloadSheetCopy } from '@/lib/googleSheet/downloadSheetCopy';
+import type { CopyMenuState } from '@/lib/googleSheet/copyAvailability';
+import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
 import { devError } from '@/lib/devLog';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +21,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-export function SettingsCornerMenu({ onNavigate }: { onNavigate?: () => void }) {
+export function SettingsCornerMenu({
+  onNavigate,
+  sheetCopyState,
+  onCopySheet,
+}: {
+  onNavigate?: () => void;
+  sheetCopyState: CopyMenuState;
+  onCopySheet: () => void;
+}) {
   const restoreUploadRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
+  const [busy, setBusy] = useState<'backup' | 'restore' | 'sheet' | null>(null);
 
   async function handleBackup() {
     setBusy('backup');
@@ -29,6 +40,18 @@ export function SettingsCornerMenu({ onNavigate }: { onNavigate?: () => void }) 
       toast.success('Backup downloaded');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Backup failed');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSheetExcel() {
+    setBusy('sheet');
+    try {
+      await downloadSheetCopy();
+      toast.success('Excel file downloaded');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not download the Excel file');
     } finally {
       setBusy(null);
     }
@@ -80,7 +103,7 @@ export function SettingsCornerMenu({ onNavigate }: { onNavigate?: () => void }) 
             Settings
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuItem asChild>
             <Link href="/settings" onClick={onNavigate}>
               <Settings className="mr-2 h-4 w-4" aria-hidden />
@@ -113,6 +136,22 @@ export function SettingsCornerMenu({ onNavigate }: { onNavigate?: () => void }) 
           >
             <Upload className="mr-2 h-4 w-4" aria-hidden />
             {busy === 'restore' ? 'Restoring…' : 'Restore'}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <GoogleSheetCopyEntry
+            presentation="menu"
+            state={sheetCopyState}
+            onCopy={() => {
+              window.setTimeout(() => onCopySheet(), 0);
+            }}
+            onNavigate={onNavigate}
+          />
+          <DropdownMenuItem
+            disabled={busy !== null}
+            onSelect={() => void handleSheetExcel()}
+          >
+            <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
+            {busy === 'sheet' ? 'Preparing Excel file…' : 'Download as Excel file'}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
