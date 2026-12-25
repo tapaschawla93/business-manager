@@ -1,43 +1,30 @@
 'use client';
 
-import { formatInrDisplay, formatInrSigned } from '@/lib/formatInr';
+import { TODAY_SUMMARY_GRID_CLASS } from '@/lib/dashboard/layout';
+import { buildTodaySummaryTiles } from '@/lib/dashboard/todaySummary';
 import { cn } from '@/lib/utils';
 
-export function TodayTotals({
-  sales,
-  expenses,
-  net,
-}: {
-  sales: number;
-  expenses: number;
-  net: number;
-}) {
-  return (
-    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Today">
-      <TodayStat label="Today's Sales" value={formatInrDisplay(sales)} valueClassName="text-finance-positive" />
-      <TodayStat label="Today's Expenses" value={formatInrDisplay(expenses)} valueClassName="text-finance-negative" />
-      <TodayStat
-        label="Net"
-        value={formatInrSigned(net)}
-        valueClassName={net < 0 ? 'text-finance-negative' : 'text-finance-positive'}
-      />
-    </section>
-  );
-}
+export function TodayTotals({ sales, net }: { sales: number; net: number }) {
+  const tiles = buildTodaySummaryTiles(sales, net);
 
-function TodayStat({
-  label,
-  value,
-  valueClassName,
-}: {
-  label: string;
-  value: string;
-  valueClassName?: string;
-}) {
   return (
-    <div className="rounded-2xl border border-border/70 bg-card px-4 py-4 shadow-sm md:px-5 md:py-5">
-      <p className="text-sm font-semibold text-muted-foreground">{label}</p>
-      <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight md:text-3xl', valueClassName)}>{value}</p>
-    </div>
+    <section className={TODAY_SUMMARY_GRID_CLASS} aria-label="Today">
+      {tiles.map((tile) => (
+        <div
+          key={tile.key}
+          className="flex aspect-square max-h-44 flex-col justify-center rounded-2xl border border-border/70 bg-card px-4 py-4 shadow-sm sm:aspect-auto sm:max-h-none sm:min-h-[8.5rem] md:min-h-[9.5rem] md:px-5 md:py-5"
+        >
+          <p className="text-sm font-semibold text-muted-foreground md:text-base">{tile.label}</p>
+          <p
+            className={cn(
+              'mt-1 text-2xl font-bold tabular-nums tracking-tight md:text-4xl',
+              tile.tone === 'negative' ? 'text-finance-negative' : 'text-finance-positive',
+            )}
+          >
+            {tile.value}
+          </p>
+        </div>
+      ))}
+    </section>
   );
 }

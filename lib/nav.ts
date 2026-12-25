@@ -24,3 +24,11 @@ export function isMainNavActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/** Home shortcut belongs on every signed-in page except the Dashboard itself. */
+export function shouldShowHomeButton(pathname: string): boolean {
+  if (!pathname) return false;
+  if (pathname === '/') return false;
+  if (pathname === '/login' || pathname === '/set-password') return false;
+  return true;
+}

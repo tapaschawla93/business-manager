@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_NAV_ITEMS, isMainNavActive } from '@/lib/nav';
+import { MAIN_NAV_ITEMS, isMainNavActive, shouldShowHomeButton } from '@/lib/nav';
 
 describe('MAIN_NAV_ITEMS', () => {
   it('keeps the seven-item order for the main menu', () => {
@@ -26,5 +26,20 @@ describe('isMainNavActive', () => {
   it('matches dashboard only on the home path', () => {
     expect(isMainNavActive('/', '/')).toBe(true);
     expect(isMainNavActive('/sales', '/')).toBe(false);
+  });
+});
+
+describe('shouldShowHomeButton', () => {
+  it('hides the Home shortcut on the Dashboard and auth screens', () => {
+    expect(shouldShowHomeButton('/')).toBe(false);
+    expect(shouldShowHomeButton('/login')).toBe(false);
+    expect(shouldShowHomeButton('/set-password')).toBe(false);
+  });
+
+  it('shows the Home shortcut on Sales Records and other signed-in pages', () => {
+    expect(shouldShowHomeButton('/sales')).toBe(true);
+    expect(shouldShowHomeButton('/expenses')).toBe(true);
+    expect(shouldShowHomeButton('/events/abc')).toBe(true);
+    expect(shouldShowHomeButton('/settings')).toBe(true);
   });
 });

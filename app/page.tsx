@@ -43,14 +43,13 @@ function DashboardSkeleton({ phase }: { phase: 'session' | 'data' }) {
       <p className="text-xs text-muted-foreground md:text-sm">
         {phase === 'session' ? 'Checking your session…' : 'Loading dashboard…'}
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Skeleton className="h-[4.5rem] rounded-2xl md:h-20" />
-        <Skeleton className="h-[4.5rem] rounded-2xl md:h-20" />
+      <div className="grid grid-cols-2 gap-3">
+        <Skeleton className="h-[5.25rem] rounded-2xl md:h-[5.5rem]" />
+        <Skeleton className="h-[5.25rem] rounded-2xl md:h-[5.5rem]" />
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
+      <div className="grid grid-cols-2 gap-3">
+        <Skeleton className="aspect-square max-h-44 rounded-2xl sm:aspect-auto sm:h-36" />
+        <Skeleton className="aspect-square max-h-44 rounded-2xl sm:aspect-auto sm:h-36" />
       </div>
     </div>
   );
@@ -176,11 +175,7 @@ export default function HomePage() {
       <DashboardRecordActions />
 
       {todayKpis ? (
-        <TodayTotals
-          sales={todayKpis.total_revenue}
-          expenses={todayKpis.total_expenses}
-          net={todayKpis.gross_profit}
-        />
+        <TodayTotals sales={todayKpis.total_revenue} net={todayKpis.gross_profit} />
       ) : null}
 
       <DashboardDateRangeControl
