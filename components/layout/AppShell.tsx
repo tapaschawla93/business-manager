@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { SettingsCornerMenu } from '@/components/layout/SettingsCornerMenu';
+import { HomeHeaderButton } from '@/components/layout/HomeHeaderButton';
+import { shouldShowHomeButton } from '@/lib/nav';
 import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
 import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
 
@@ -256,6 +258,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main className="min-h-screen md:pl-[var(--sidebar-width)]">
         <div className="mx-auto max-w-7xl px-[var(--main-padding-x)] pb-[var(--main-bottom-mobile)] py-6 md:px-[var(--main-padding-x-md)] md:pb-[var(--main-bottom-desktop)] md:py-8">
+          {shouldShowHomeButton(pathname) ? (
+            <header className="mb-4 flex items-center md:mb-5">
+              <HomeHeaderButton />
+            </header>
+          ) : null}
           {pathname === '/' ? (
             children
           ) : (
