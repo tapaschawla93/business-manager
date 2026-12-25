@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
 export const metadata = {
   title: 'BizManager — Business OS',
-  description: 'Sales, inventory, expenses, and vendor operations in one workspace.',
+  description: 'Sales, inventory, expenses, and customer operations in one workspace.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

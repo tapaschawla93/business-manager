@@ -22,6 +22,13 @@ import { saleRpcUserHint } from '@/lib/saleRpcUserHint';
 import { SaleTagPicker } from '@/components/SaleTagPicker';
 import { useEntryTagSelection, useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 import { createSaleTag } from '@/lib/queries/saleTags';
+import {
+  defaultSaleTypeForNewSale,
+  saleTypeChoicesForForm,
+  saleTypeFromStored,
+  saleTypePayload,
+  type FormSaleType,
+} from '@/lib/sales/saleType';
 
 function newLocalId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -120,7 +127,7 @@ export function SalesForm({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [saleType, setSaleType] = useState<'B2C' | 'B2B' | 'B2B2C' | ''>('');
+  const [saleType, setSaleType] = useState<FormSaleType>(defaultSaleTypeForNewSale());
   const [paymentMode, setPaymentMode] = useState<'cash' | 'online'>('cash');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
@@ -202,7 +209,10 @@ export function SalesForm({
   /** Prefill when editing an existing sale (waits for product list). */
   useEffect(() => {
     if (!editSale) {
-      lastHydratedEditSaleIdRef.current = null;
+      if (lastHydratedEditSaleIdRef.current) {
+        lastHydratedEditSaleIdRef.current = null;
+        setSaleType(defaultSaleTypeForNewSale());
+      }
       return;
     }
     if (products.length === 0) return;
@@ -219,7 +229,7 @@ export function SalesForm({
         ? `${(s.customer_name ?? 'Customer').trim() || 'Customer'} · ${s.customer_phone.trim()}`
         : null,
     );
-    setSaleType(s.sale_type ?? '');
+    setSaleType(saleTypeFromStored(s.sale_type));
     setPaymentMode(s.payment_mode);
     setNotes(s.notes ?? '');
     setLines(
@@ -332,7 +342,7 @@ export function SalesForm({
         p_customer_name: customerName.trim() === '' ? null : customerName.trim(),
         p_customer_phone: customerPhone.trim() === '' ? null : customerPhone.trim(),
         p_customer_address: customerAddress.trim() === '' ? null : customerAddress.trim(),
-        p_sale_type: saleType === '' ? null : saleType,
+        p_sale_type: saleTypePayload(saleType),
         p_payment_mode: paymentMode,
         p_notes: notes.trim() === '' ? null : notes.trim(),
         p_lines: payload,
@@ -366,7 +376,7 @@ export function SalesForm({
         setCustomerPhone('');
         setCustomerAddress('');
         setCustomerPickDisplay(null);
-        setSaleType('');
+        setSaleType(defaultSaleTypeForNewSale());
         setNotes('');
         setLines([emptyLine()]);
       }
@@ -437,20 +447,23 @@ export function SalesForm({
               }}
             />
             <div className="space-y-1">
-              <Label>Sale type (optional)</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {(['B2C', 'B2B', 'B2B2C'] as const).map((t) => (
+              <Label>Sale type</Label>
+              <div className={`grid gap-2 ${saleTypeChoicesForForm(saleType, Boolean(editSale)).length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {saleTypeChoicesForForm(saleType, Boolean(editSale)).map((t) => (
                   <Button
                     key={t}
                     type="button"
                     variant={saleType === t ? 'default' : 'outline'}
-                    className="h-9"
-                    onClick={() => setSaleType((prev) => (prev === t ? '' : t))}
+                    className="h-10"
+                    onClick={() => setSaleType(t)}
                   >
-                    {t}
+                    {t === 'B2B2C' ? 'B2B2C (legacy)' : t === 'B2C' || t === 'B2B' ? t : `${t} (legacy)`}
                   </Button>
                 ))}
               </div>
+              {editSale && saleType === '' ? (
+                <p className="text-xs text-muted-foreground">This sale has no type saved. Pick B2C or B2B to set one.</p>
+              ) : null}
             </div>
             <div className="space-y-1">
               <Label>Payment method</Label>

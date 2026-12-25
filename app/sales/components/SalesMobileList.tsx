@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, MoreVertical, Plus } from 'lucide-react';
 import type { SaleListLineDetail, SaleListRow } from '@/lib/queries/salesList';
 import { formatSaleWhen } from '@/lib/sales/formatSaleWhen';
+import { formatSaleTypeLabel } from '@/lib/sales/saleType';
 import { EntryTagSelect } from '@/components/EntryTagSelect';
 import { labelForEntryTag } from '@/lib/tags/entryTagSelection';
 import type { SaleTag } from '@/lib/types/saleTag';
@@ -243,7 +244,7 @@ export function SalesMobileList({
                     <div className="space-y-1 text-xs text-muted-foreground">
                       {r.sale.customer_phone ? <p>Phone: {r.sale.customer_phone}</p> : null}
                       {r.sale.customer_address ? <p className="line-clamp-3">Address: {r.sale.customer_address}</p> : null}
-                      {r.sale.sale_type ? <p>Type: {r.sale.sale_type}</p> : null}
+                      {r.sale.sale_type ? <p>Type: {formatSaleTypeLabel(r.sale.sale_type)}</p> : null}
                     </div>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 text-xs">

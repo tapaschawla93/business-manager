@@ -12,8 +12,8 @@ import { MAIN_NAV_ITEMS, isMainNavActive } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SettingsCornerMenu } from '@/components/layout/SettingsCornerMenu';
 import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
-import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
 import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
 
 function initialsFromEmail(email: string): string {
@@ -227,7 +227,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-auto space-y-2 border-t border-border/70 p-4">
-          <GoogleSheetCopyEntry presentation="sidebar" state={sheetCopyState} onCopy={() => setSheetCopyOpen(true)} />
+          <SettingsCornerMenu
+            sheetCopyState={sheetCopyState}
+            onCopySheet={() => setSheetCopyOpen(true)}
+          />
           <Button
             type="button"
             variant="ghost"
@@ -309,10 +312,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ShellNavLinks pathname={pathname} onNavigate={() => setMobileNavOpen(false)} />
           </nav>
           <div className="mt-auto space-y-2 border-t border-border/70 p-4">
-            <GoogleSheetCopyEntry
-              presentation="sidebar"
-              state={sheetCopyState}
-              onCopy={() => {
+            <SettingsCornerMenu
+              sheetCopyState={sheetCopyState}
+              onCopySheet={() => {
                 setMobileNavOpen(false);
                 setSheetCopyOpen(true);
               }}

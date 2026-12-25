@@ -134,6 +134,15 @@ export default function ExpensesPage() {
     void loadExpenses();
   }, [businessId, loadExpenses]);
 
+  useEffect(() => {
+    if (!businessId || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new') !== '1') return;
+    setEditing(null);
+    setDialogOpen(true);
+    window.history.replaceState({}, '', '/expenses');
+  }, [businessId]);
+
   async function changeExpenseTag(expenseId: string, tagId: string) {
     const supabase = getSupabaseClient();
     const { error: upErr } = await assignExpenseTag(supabase, expenseId, tagId);
@@ -475,7 +484,7 @@ export default function ExpensesPage() {
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit expense' : 'Add New Purchase'}</DialogTitle>
             <DialogDescription>
-              {editing ? 'Update this record, then save.' : 'Record vendor, items, and payment.'}
+              {editing ? 'Update this record, then save.' : 'Record items and payment.'}
             </DialogDescription>
           </DialogHeader>
           <ExpenseForm

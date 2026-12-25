@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { MAIN_NAV_ITEMS, isMainNavActive } from '@/lib/nav';
+
+describe('MAIN_NAV_ITEMS', () => {
+  it('keeps the seven-item order for the main menu', () => {
+    expect(MAIN_NAV_ITEMS.map((item) => item.label)).toEqual([
+      'Dashboard',
+      'Sales',
+      'Expenses',
+      'Customers',
+      'Events',
+      'Inventory',
+      'Help',
+    ]);
+  });
+
+  it('does not include Vendors, Products, or Settings in the main menu', () => {
+    const hrefs = MAIN_NAV_ITEMS.map((item) => item.href);
+    expect(hrefs).not.toContain('/vendors');
+    expect(hrefs).not.toContain('/products');
+    expect(hrefs).not.toContain('/settings');
+  });
+});
+
+describe('isMainNavActive', () => {
+  it('matches dashboard only on the home path', () => {
+    expect(isMainNavActive('/', '/')).toBe(true);
+    expect(isMainNavActive('/sales', '/')).toBe(false);
+  });
+});

@@ -6,13 +6,23 @@ export type DashboardDateRange = {
   to: string;
 };
 
+function localYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 /** Default dashboard window: Jan 1 — today in the browser’s local calendar. */
 export function defaultDashboardYtdRange(): DashboardDateRange {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return { from: `${y}-01-01`, to: `${y}-${m}-${d}` };
+  return { from: `${now.getFullYear()}-01-01`, to: localYmd(now) };
+}
+
+/** Inclusive today-only window in the browser’s local calendar. */
+export function todayDashboardRange(): DashboardDateRange {
+  const today = localYmd(new Date());
+  return { from: today, to: today };
 }
 
 export type DashboardKPIs = {
@@ -292,6 +302,42 @@ export async function getMonthlyPerformance(
       return { data: null, error: new Error('Invalid monthly row fields from RPC.') };
     }
     rows.push({ month, year, revenue, expenses, profit });
+  }
+  return { data: rows, error: null };
+}
+
+export type SaleChannelRow = {
+  sale_type: string | null;
+  total_amount: number;
+};
+
+/** Sales in range for the B2B vs B2C card. Does not depend on a new RPC. */
+export async function getSaleChannelRows(
+  supabase: SupabaseClient,
+  range: DashboardDateRange,
+  saleTagId: DashboardTagFilter = null,
+): Promise<{ data: SaleChannelRow[] | null; error: Error | null }> {
+  let query = supabase
+    .from('sales')
+    .select('sale_type, total_amount')
+    .is('deleted_at', null)
+    .gte('date', range.from)
+    .lte('date', range.to);
+
+  if (saleTagId) {
+    query = query.eq('sale_tag_id', saleTagId);
+  }
+
+  const { data, error } = await query;
+  if (error) return { data: null, error: new Error(error.message) };
+
+  const rows: SaleChannelRow[] = [];
+  for (const row of data ?? []) {
+    if (row === null || typeof row !== 'object' || Array.isArray(row)) continue;
+    const r = row as Record<string, unknown>;
+    const amount = asFiniteNumber(r.total_amount) ?? 0;
+    const saleType = typeof r.sale_type === 'string' ? r.sale_type : null;
+    rows.push({ sale_type: saleType, total_amount: amount });
   }
   return { data: rows, error: null };
 }

@@ -7,13 +7,13 @@ export default function HelpPage() {
     <div className="space-y-8">
       <PageHeader
         title="Import, backup & restore"
-        description="Each module has a ⋮ menu: download its CSV template and upload filled data. Dashboard only exports a full backup workbook and can restore from that file."
+        description="Each module has a ⋮ menu: download its CSV template and upload filled data. Export backup and Restore live in Settings."
       />
 
       <Card className="border-border/80 shadow-sm">
         <CardContent className="space-y-6 p-5 text-sm leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-foreground">Workbook import order (Dashboard Restore)</h2>
+            <h2 className="text-base font-semibold text-foreground">Workbook import order (Settings Restore)</h2>
             <p className="text-muted-foreground">
               Sheets are applied in this order. Each insert is its own commit — an error on a later sheet does not undo
               earlier sheets.
@@ -22,7 +22,6 @@ export default function HelpPage() {
               <li>Products</li>
               <li>Inventory</li>
               <li>Customers</li>
-              <li>Vendors</li>
               <li>
                 Sales (one row per sold line; <code className="rounded bg-muted px-1 text-xs">product_id</code> from backup
                 or <code className="rounded bg-muted px-1 text-xs">product_name</code> matching Products).{' '}
@@ -69,7 +68,6 @@ export default function HelpPage() {
                 { href: '/products', label: 'Products' },
                 { href: '/inventory', label: 'Inventory' },
                 { href: '/customers', label: 'Customers' },
-                { href: '/vendors', label: 'Vendors' },
                 { href: '/sales', label: 'Sales' },
                 { href: '/expenses', label: 'Expenses' },
               ].map((x) => (
@@ -85,7 +83,7 @@ export default function HelpPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-foreground">Backup &amp; Restore</h2>
             <p className="text-muted-foreground">
-              <strong>Export backup</strong> on the dashboard downloads an <code className="rounded bg-muted px-1 text-xs">.xlsx</code> that matches the import pipeline.
+              <strong>Export backup</strong> in Settings downloads an <code className="rounded bg-muted px-1 text-xs">.xlsx</code> that matches the import pipeline.
               <strong> Restore</strong> reads that file the same way: rows merge with your current data (duplicate keys are skipped;
               nothing is wiped automatically). The <strong>Inventory Ledger</strong> tab is informational and is not imported.
             </p>

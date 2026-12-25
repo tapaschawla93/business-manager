@@ -5,12 +5,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownCircle,
+  CalendarDays,
+  CircleHelp,
   LayoutDashboard,
   LogOut,
-  Package,
-  Settings,
   ShoppingCart,
-  Truck,
+  Users,
   Warehouse,
 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
@@ -25,12 +25,12 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Dashboard', Icon: LayoutDashboard },
-  { href: '/products', label: 'Products', Icon: Package },
   { href: '/sales', label: 'Sales', Icon: ShoppingCart },
   { href: '/expenses', label: 'Expenses', Icon: ArrowDownCircle },
-  { href: '/vendors', label: 'Vendors', Icon: Truck },
+  { href: '/customers', label: 'Customers', Icon: Users },
+  { href: '/events', label: 'Events', Icon: CalendarDays },
   { href: '/inventory', label: 'Inventory', Icon: Warehouse },
-  { href: '/settings', label: 'Settings', Icon: Settings },
+  { href: '/help', label: 'Help', Icon: CircleHelp },
 ];
 
 function initialsFromEmail(email: string): string {
