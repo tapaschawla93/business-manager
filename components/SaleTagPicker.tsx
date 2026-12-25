@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronsUpDown, Plus } from 'lucide-react';
+import { ChevronsUpDown, Plus, Settings2 } from 'lucide-react';
+import { ManageSaleTagsDialog } from '@/components/ManageSaleTagsDialog';
+import { refreshSaleTagCatalog } from '@/lib/tags/saleTagCatalogClient';
 import type { SaleTag } from '@/lib/types/saleTag';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +37,8 @@ type Props = {
   /** Marks the business default in the list when `showDefaultHint` is true. */
   defaultTagId?: string | null;
   showDefaultHint?: boolean;
+  /** Fired after a tag is renamed or deleted from Manage tags. */
+  onTagsChanged?: () => void;
 };
 
 /**
@@ -48,18 +52,23 @@ export function SaleTagPicker({
   disabled,
   defaultTagId,
   showDefaultHint,
+  onTagsChanged,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
   const [newLabel, setNewLabel] = useState('');
   const [creating, setCreating] = useState(false);
+  /** Shown on the trigger until the shared list includes the tag that was just created. */
+  const [createdLabel, setCreatedLabel] = useState<{ id: string; label: string } | null>(null);
 
   const orderedTags = useMemo(
     () => sortTagsForMenus(tags, defaultTagId),
     [tags, defaultTagId],
   );
   const selected = orderedTags.find((t) => t.id === value) ?? tags.find((t) => t.id === value);
-  const triggerLabel = selected?.label ?? (value ? 'Tag…' : 'Select tag…');
+  const pendingCreated = createdLabel && createdLabel.id === value ? createdLabel.label : null;
+  const triggerLabel = selected?.label ?? pendingCreated ?? (value ? 'Tag…' : 'Select tag…');
 
   async function submitNewTag() {
     const label = newLabel.trim();
@@ -67,12 +76,13 @@ export function SaleTagPicker({
     setCreating(true);
     try {
       const id = await onCreateTag(label);
+      if (!id) return;
+      setCreatedLabel({ id, label });
+      onChange(id);
       setNewLabel('');
       setAddOpen(false);
-      if (id) {
-        onChange(id);
-        setOpen(false);
-      }
+      setOpen(false);
+      await refreshSaleTagCatalog();
     } finally {
       setCreating(false);
     }
@@ -125,12 +135,12 @@ export function SaleTagPicker({
                 </CommandGroup>
               </CommandList>
             </Command>
-            <div className="border-t border-border p-2">
+            <div className="grid grid-cols-2 gap-1 border-t border-border p-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 w-full justify-start gap-2 font-medium"
+                className="h-9 justify-start gap-2 font-medium"
                 onClick={() => {
                   setAddOpen(true);
                   setOpen(false);
@@ -138,6 +148,19 @@ export function SaleTagPicker({
               >
                 <Plus className="h-4 w-4" aria-hidden />
                 Add tag
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 justify-start gap-2 font-medium"
+                onClick={() => {
+                  setManageOpen(true);
+                  setOpen(false);
+                }}
+              >
+                <Settings2 className="h-4 w-4" aria-hidden />
+                Manage tags
               </Button>
             </div>
           </PopoverContent>
@@ -174,6 +197,7 @@ export function SaleTagPicker({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ManageSaleTagsDialog open={manageOpen} onOpenChange={setManageOpen} onChanged={onTagsChanged} />
     </>
   );
 }

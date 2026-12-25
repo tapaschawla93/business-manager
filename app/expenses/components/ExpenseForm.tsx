@@ -2,13 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SaleTagPicker } from '@/components/SaleTagPicker';
-import {
-  createSaleTag,
-  fetchDefaultSaleTagId,
-  fetchSaleTags,
-  pickBusinessDefaultTagId,
-} from '@/lib/queries/saleTags';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { useEntryTagSelection, useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
+import { createSaleTag } from '@/lib/queries/saleTags';
 import { toast } from 'sonner';
 import { VendorPicker } from '@/components/VendorPicker';
 import { PaymentToggle } from '@/components/PaymentToggle';
@@ -74,11 +69,14 @@ export function ExpenseForm({
   editing,
   onDiscardEdit,
   onSaved,
+  onTagsChanged,
 }: {
   businessId: string;
   editing: Expense | null;
   onDiscardEdit: () => void;
   onSaved: () => void | Promise<void>;
+  /** Reload expenses after a tag is renamed or deleted. */
+  onTagsChanged?: () => void;
 }) {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [vendorDirectoryId, setVendorDirectoryId] = useState<string | null>(null);
@@ -100,27 +98,14 @@ export function ExpenseForm({
   const [isStockPurchase, setIsStockPurchase] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
-  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
-  const [expenseTagId, setExpenseTagId] = useState<string | null>(null);
-
-  const loadSaleTagData = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    const [{ data: tags, error: tErr }, { data: defId, error: dErr }] = await Promise.all([
-      fetchSaleTags(supabase),
-      fetchDefaultSaleTagId(supabase),
-    ]);
-    if (tErr) {
-      toast.error(tErr.message);
-      return;
-    }
-    if (dErr) {
-      toast.error(dErr.message);
-      return;
-    }
-    setSaleTags(tags ?? []);
-    setDefaultSaleTagId(defId);
-  }, []);
+  const catalog = useSaleTagCatalog();
+  const { tagId: expenseTagId, chooseTag } = useEntryTagSelection({
+    mode: editing ? 'edit' : 'create',
+    entryTagId: editing?.expense_tag_id ?? null,
+    tags: catalog.tags,
+    defaultTagId: catalog.defaultTagId,
+    recordKey: editing?.id ?? 'new',
+  });
 
   const loadVendors = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -151,19 +136,6 @@ export function ExpenseForm({
     void loadVendors();
     void loadProducts();
   }, [loadVendors, loadProducts]);
-
-  useEffect(() => {
-    if (!businessId) return;
-    void loadSaleTagData();
-  }, [businessId, loadSaleTagData]);
-
-  useEffect(() => {
-    if (editing?.expense_tag_id) {
-      setExpenseTagId(editing.expense_tag_id);
-      return;
-    }
-    setExpenseTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
-  }, [editing?.id, defaultSaleTagId, saleTags, editing]);
 
   useEffect(() => {
     if (editing) {
@@ -471,21 +443,21 @@ export function ExpenseForm({
 
               <div className="sm:col-span-2">
                 <SaleTagPicker
-                  tags={saleTags}
+                  tags={catalog.tags}
                   value={expenseTagId}
-                  onChange={setExpenseTagId}
-                  defaultTagId={defaultSaleTagId}
+                  onChange={chooseTag}
+                  defaultTagId={catalog.defaultTagId}
                   showDefaultHint
                   disabled={saving}
+                  onTagsChanged={onTagsChanged}
                   onCreateTag={async (label) => {
                     const supabase = getSupabaseClient();
                     const { data: row, error: cErr } = await createSaleTag(supabase, businessId, label);
-                    if (cErr) {
-                      toast.error(cErr.message);
+                    if (cErr || !row) {
+                      toast.error(cErr?.message ?? 'Could not create tag');
                       return null;
                     }
-                    await loadSaleTagData();
-                    return row?.id ?? null;
+                    return row.id;
                   }}
                 />
               </div>

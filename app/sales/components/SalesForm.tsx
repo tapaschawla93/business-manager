@@ -20,13 +20,8 @@ import type { SaleListRow } from '@/lib/queries/salesList';
 import { fetchCustomersList } from '@/lib/queries/customers';
 import { saleRpcUserHint } from '@/lib/saleRpcUserHint';
 import { SaleTagPicker } from '@/components/SaleTagPicker';
-import {
-  createSaleTag,
-  fetchDefaultSaleTagId,
-  fetchSaleTags,
-  pickBusinessDefaultTagId,
-} from '@/lib/queries/saleTags';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { useEntryTagSelection, useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
+import { createSaleTag } from '@/lib/queries/saleTags';
 
 function newLocalId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -109,12 +104,15 @@ export function SalesForm({
   compact,
   editSale,
   onDiscardEdit,
+  onTagsChanged,
 }: {
   onSaved?: () => void;
   compact?: boolean;
   /** When set, submit calls `update_sale` instead of `save_sale`. */
   editSale?: SaleListRow | null;
   onDiscardEdit?: () => void;
+  /** Reload the sales list after a tag is renamed or deleted. */
+  onTagsChanged?: () => void;
 } = {}) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -132,9 +130,14 @@ export function SalesForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [businessId, setBusinessId] = useState<string | null>(null);
-  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
-  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
-  const [saleTagId, setSaleTagId] = useState<string | null>(null);
+  const catalog = useSaleTagCatalog();
+  const { tagId: saleTagId, chooseTag } = useEntryTagSelection({
+    mode: editSale ? 'edit' : 'create',
+    entryTagId: editSale?.sale.sale_tag_id ?? null,
+    tags: catalog.tags,
+    defaultTagId: catalog.defaultTagId,
+    recordKey: editSale?.sale.id ?? 'new',
+  });
   /** Avoid re-hydrating edit mode when `products` refetches after save. */
   const lastHydratedEditSaleIdRef = useRef<string | null>(null);
   const submitInFlightRef = useRef(false);
@@ -159,24 +162,6 @@ export function SalesForm({
     void loadProducts();
   }, [loadProducts]);
 
-  const loadSaleTagData = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    const [{ data: tags, error: tErr }, { data: defId, error: dErr }] = await Promise.all([
-      fetchSaleTags(supabase),
-      fetchDefaultSaleTagId(supabase),
-    ]);
-    if (tErr) {
-      toast.error(tErr.message);
-      return;
-    }
-    if (dErr) {
-      toast.error(dErr.message);
-      return;
-    }
-    setSaleTags(tags ?? []);
-    setDefaultSaleTagId(defId);
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -184,12 +169,11 @@ export function SalesForm({
       const { data, error: pErr } = await supabase.from('profiles').select('business_id').maybeSingle();
       if (cancelled || pErr) return;
       setBusinessId((data?.business_id as string | undefined) ?? null);
-      await loadSaleTagData();
     })();
     return () => {
       cancelled = true;
     };
-  }, [loadSaleTagData]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -214,18 +198,6 @@ export function SalesForm({
       cancelled = true;
     };
   }, []);
-
-  /** New sale: business default (General unless changed). Edit: the sale's own tag. */
-  useEffect(() => {
-    if (editSale) {
-      const id = editSale.sale.sale_tag_id;
-      if (id && id.length > 0) {
-        setSaleTagId(id);
-        return;
-      }
-    }
-    setSaleTagId(pickBusinessDefaultTagId(saleTags, defaultSaleTagId));
-  }, [editSale?.sale.id, defaultSaleTagId, saleTags, editSale]);
 
   /** Prefill when editing an existing sale (waits for product list). */
   useEffect(() => {
@@ -443,12 +415,13 @@ export function SalesForm({
         <CardContent className="space-y-4 p-4">
           <div className="grid gap-3">
             <SaleTagPicker
-              tags={saleTags}
+              tags={catalog.tags}
               value={saleTagId}
-              onChange={setSaleTagId}
-              defaultTagId={defaultSaleTagId}
+              onChange={chooseTag}
+              defaultTagId={catalog.defaultTagId}
               showDefaultHint
               disabled={saving || loadingProducts}
+              onTagsChanged={onTagsChanged}
               onCreateTag={async (label) => {
                 if (!businessId) {
                   toast.error('No business context');
@@ -456,12 +429,11 @@ export function SalesForm({
                 }
                 const supabase = getSupabaseClient();
                 const { data: row, error: cErr } = await createSaleTag(supabase, businessId, label);
-                if (cErr) {
-                  toast.error(cErr.message);
+                if (cErr || !row) {
+                  toast.error(cErr?.message ?? 'Could not create tag');
                   return null;
                 }
-                await loadSaleTagData();
-                return row?.id ?? null;
+                return row.id;
               }}
             />
             <div className="space-y-1">

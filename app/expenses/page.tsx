@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { fetchActiveExpenses } from '@/lib/queries/expenses';
-import { assignExpenseTag, fetchSaleTags } from '@/lib/queries/saleTags';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { assignExpenseTag } from '@/lib/queries/saleTags';
+import { useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { Expense } from '@/lib/types/expense';
 import { ExpenseForm } from './components/ExpenseForm';
@@ -68,7 +68,8 @@ export default function ExpensesPage() {
   const businessId = session.kind === 'ready' ? session.businessId : null;
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
+  const catalog = useSaleTagCatalog();
+  const saleTags = catalog.tags;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -85,10 +86,10 @@ export default function ExpensesPage() {
     return true;
   }
 
-  const loadExpenses = useCallback(async () => {
+  const loadExpenses = useCallback(async (opts?: { silent?: boolean }) => {
     if (!businessId) return;
     const supabase = getSupabaseClient();
-    setLoading(true);
+    if (!opts?.silent) setLoading(true);
     setError(null);
     const { data, error: fetchError } = await fetchActiveExpenses(supabase, {
       businessId,
@@ -131,11 +132,6 @@ export default function ExpensesPage() {
   useEffect(() => {
     if (!businessId) return;
     void loadExpenses();
-    const supabase = getSupabaseClient();
-    void fetchSaleTags(supabase).then(({ data, error: tagErr }) => {
-      if (tagErr) toast.error(tagErr.message);
-      else setSaleTags(data ?? []);
-    });
   }, [businessId, loadExpenses]);
 
   async function changeExpenseTag(expenseId: string, tagId: string) {
@@ -470,6 +466,7 @@ export default function ExpensesPage() {
           setSelectedExpenseIds(checked ? new Set(filteredExpenses.map((e) => e.id)) : new Set())
         }
         tags={saleTags}
+        defaultTagId={catalog.defaultTagId}
         onChangeTag={(id, tagId) => void changeExpenseTag(id, tagId)}
       />
 
@@ -488,6 +485,7 @@ export default function ExpensesPage() {
               setEditing(null);
               setDialogOpen(false);
             }}
+            onTagsChanged={() => void loadExpenses({ silent: true })}
             onSaved={async () => {
               await loadExpenses();
               setDialogOpen(false);

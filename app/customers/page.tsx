@@ -53,14 +53,14 @@ import { CustomersMobileList } from './components/CustomersMobileList';
 import { CustomerDetailDialog } from './components/CustomerDetailDialog';
 import { ModuleCsvMenu } from '@/components/ModuleCsvMenu';
 import { sortTagsForMenus } from '@/lib/events/sortEvents';
-import { fetchDefaultSaleTagId, fetchSaleTags } from '@/lib/queries/saleTags';
-import type { SaleTag } from '@/lib/types/saleTag';
+import { useSaleTagCatalog } from '@/components/saleTags/useSaleTagCatalog';
 
 export default function CustomersPage() {
   const session = useBusinessSession({ onMissingBusiness: 'redirect-home' });
   const [rows, setRows] = useState<CustomerListRow[]>([]);
-  const [saleTags, setSaleTags] = useState<SaleTag[]>([]);
-  const [defaultSaleTagId, setDefaultSaleTagId] = useState<string | null>(null);
+  const catalog = useSaleTagCatalog();
+  const saleTags = catalog.tags;
+  const defaultSaleTagId = catalog.defaultTagId;
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('');
@@ -79,20 +79,12 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
     setLoading(true);
-    const [{ data, error }, tagsRes, defRes] = await Promise.all([
-      fetchCustomersList(supabase),
-      fetchSaleTags(supabase),
-      fetchDefaultSaleTagId(supabase),
-    ]);
+    const { data, error } = await fetchCustomersList(supabase);
     setLoading(false);
     if (error) {
       toast.error(error.message);
       return;
     }
-    if (tagsRes.error) toast.error(tagsRes.error.message);
-    if (defRes.error) toast.error(defRes.error.message);
-    setSaleTags(tagsRes.data ?? []);
-    setDefaultSaleTagId(defRes.data);
     setRows(data ?? []);
   }, []);
 
