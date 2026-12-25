@@ -34,6 +34,7 @@ import {
   BarChart3,
   CircleDollarSign,
   Download,
+  MoreVertical,
   TrendingUp,
   Upload,
   Wallet,
@@ -41,6 +42,16 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadBackupWorkbook } from '@/lib/excel/downloadBackupWorkbook';
+import { downloadSheetCopy } from '@/lib/googleSheet/downloadSheetCopy';
+import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
+import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
+import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { parseWorkbook } from '@/lib/excel/parseWorkbook';
 import { uploadWorkbook, WORKBOOK_UPLOAD_PARTIAL_APPLY_NOTE } from '@/lib/excel/uploadWorkbook';
 import { devError } from '@/lib/devLog';
@@ -86,7 +97,9 @@ export default function HomePage() {
 
   const loadDashboardGenRef = useRef(0);
   const restoreUploadRef = useRef<HTMLInputElement>(null);
-  const [excelBusy, setExcelBusy] = useState<'backup' | 'restore' | null>(null);
+  const [excelBusy, setExcelBusy] = useState<'backup' | 'restore' | 'sheet' | null>(null);
+  const [sheetCopyOpen, setSheetCopyOpen] = useState(false);
+  const sheetCopyState = useGoogleSheetCopyReady(session.kind);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -214,6 +227,18 @@ export default function HomePage() {
     }
   }
 
+  async function handleSheetExcel() {
+    setExcelBusy('sheet');
+    try {
+      await downloadSheetCopy();
+      toast.success('Excel file downloaded');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not download the Excel file');
+    } finally {
+      setExcelBusy(null);
+    }
+  }
+
   async function handleRestoreWorkbook(file: File) {
     setExcelBusy('restore');
     try {
@@ -278,6 +303,32 @@ export default function HomePage() {
               <Upload className="h-3.5 w-3.5 md:h-4 md:w-4" aria-hidden />
               {excelBusy === 'restore' ? 'Restoring…' : 'Restore'}
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-10 w-10 rounded-xl border-border/80 shadow-sm md:h-11 md:w-11"
+                  aria-label="More dashboard actions"
+                  disabled={excelBusy !== null}
+                >
+                  <MoreVertical className="h-4 w-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <GoogleSheetCopyEntry
+                  presentation="menu"
+                  state={sheetCopyState}
+                  onCopy={() => {
+                    window.setTimeout(() => setSheetCopyOpen(true), 0);
+                  }}
+                />
+                <DropdownMenuItem onSelect={() => void handleSheetExcel()} disabled={excelBusy !== null}>
+                  Download as Excel file
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />
@@ -468,6 +519,7 @@ export default function HomePage() {
       ) : (
         <p className="ui-page-description">No dashboard data yet.</p>
       )}
+      <CopyToGoogleSheetDialog open={sheetCopyOpen} onOpenChange={setSheetCopyOpen} />
     </div>
   );
 }

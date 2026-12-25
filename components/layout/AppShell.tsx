@@ -12,6 +12,9 @@ import { MAIN_NAV_ITEMS, isMainNavActive } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { CopyToGoogleSheetDialog } from '@/components/googleSheet/CopyToGoogleSheetDialog';
+import { GoogleSheetCopyEntry } from '@/components/googleSheet/GoogleSheetCopyEntry';
+import { useGoogleSheetCopyReady } from '@/components/googleSheet/useGoogleSheetCopyReady';
 
 function initialsFromEmail(email: string): string {
   const local = email.split('@')[0] ?? email;
@@ -60,6 +63,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sidebarBusinessName, setSidebarBusinessName] = useState<string | null>(null);
   const [businessNameLoading, setBusinessNameLoading] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sheetCopyOpen, setSheetCopyOpen] = useState(false);
+  const sheetCopyState = useGoogleSheetCopyReady(pathname);
 
   /** Single auth listener: keep email in sync; reload sidebar on sign-in/out/user updates, not on every token refresh. */
   useEffect(() => {
@@ -222,6 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-auto space-y-2 border-t border-border/70 p-4">
+          <GoogleSheetCopyEntry presentation="sidebar" state={sheetCopyState} onCopy={() => setSheetCopyOpen(true)} />
           <Button
             type="button"
             variant="ghost"
@@ -303,6 +309,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ShellNavLinks pathname={pathname} onNavigate={() => setMobileNavOpen(false)} />
           </nav>
           <div className="mt-auto space-y-2 border-t border-border/70 p-4">
+            <GoogleSheetCopyEntry
+              presentation="sidebar"
+              state={sheetCopyState}
+              onCopy={() => {
+                setMobileNavOpen(false);
+                setSheetCopyOpen(true);
+              }}
+              onNavigate={() => setMobileNavOpen(false)}
+            />
             <Button
               type="button"
               variant="ghost"
@@ -326,6 +341,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </SheetContent>
       </Sheet>
+      <CopyToGoogleSheetDialog open={sheetCopyOpen} onOpenChange={setSheetCopyOpen} />
     </div>
   );
 }

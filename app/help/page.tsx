@@ -96,6 +96,12 @@ export default function HelpPage() {
               </Link>
               .
             </p>
+            <p className="text-muted-foreground">
+              <Link href="/settings#google-sheet" className="font-semibold text-primary underline-offset-4 hover:underline">
+                Google Sheet backup
+              </Link>{' '}
+              copies this business into a sheet you can read. It replaces only the app&apos;s own tabs. Download as Excel file is the same tabs when Google is not set up. Neither file is the Restore workbook.
+            </p>
           </section>
         </CardContent>
       </Card>
