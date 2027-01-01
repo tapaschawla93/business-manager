@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Download, FileSpreadsheet, Package2, Settings, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Settings, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { downloadBackupWorkbook } from '@/lib/excel/downloadBackupWorkbook';
@@ -108,12 +108,6 @@ export function SettingsCornerMenu({
             <Link href="/settings" onClick={onNavigate}>
               <Settings className="mr-2 h-4 w-4" aria-hidden />
               Settings
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/products" onClick={onNavigate}>
-              <Package2 className="mr-2 h-4 w-4" aria-hidden />
-              Products
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />

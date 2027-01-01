@@ -9,6 +9,7 @@ import {
   CircleHelp,
   LayoutDashboard,
   LogOut,
+  Package2,
   ShoppingCart,
   Users,
   Warehouse,
@@ -29,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/expenses', label: 'Expenses', Icon: ArrowDownCircle },
   { href: '/customers', label: 'Customers', Icon: Users },
   { href: '/events', label: 'Events', Icon: CalendarDays },
+  { href: '/products', label: 'Products', Icon: Package2 },
   { href: '/inventory', label: 'Inventory', Icon: Warehouse },
   { href: '/help', label: 'Help', Icon: CircleHelp },
 ];
