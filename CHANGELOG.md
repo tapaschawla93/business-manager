@@ -12,7 +12,8 @@ All notable changes to this project are documented here. Format loosely follows 
 ### Changed
 
 - **Dashboard actions and Today strip:** Record Sales and Record Expenses stay side by side on phones, with a light unpressed card look. Today shows only Today's Sales and Net as two tiles. Monthly performance is a stacked Sales / Expenses / Profit-or-Loss bar chart with hover and tap details; the monthly profit tiles under the chart are gone.
-- **Settings corner:** Settings, Products, Export backup, Restore, Copy to Google Sheet now (or Set up Google Sheet), and Download as Excel file live in a small Settings menu. The main menu is Dashboard, Sales, Expenses, Customers, Events, Inventory, Help.
+- **Main menu:** Dashboard, Sales, Expenses, Customers, Events, Products, Inventory, Help. Products sits in the desktop sidebar and mobile menu, directly after Events.
+- **Settings corner:** Settings, Export backup, Restore, Copy to Google Sheet now (or Set up Google Sheet), and Download as Excel file live in a small Settings menu. Products is reached from the main menu.
 - **Google Sheet backup:** Settings stores a spreadsheet id on the business (`google_sheet_id`, unique when set). Copy to Google Sheet now replaces only the Sales, Expenses, Stock, Customers, Tags & Events, and Summary tabs. Notes is created once and then left alone. Other tabs, including a tab whose name differs only by capital letters, are not touched. The first copy stamps the sheet with the business id and later copies refuse a sheet stamped for someone else. Summary shows gross profit (sales minus product cost) and net profit (sales minus expenses), using the same formulas as the dashboard. If the service account or sheet link is missing, the menu links to Settings instead of starting a copy. Download as Excel file writes the same tabs. The owner runs `supabase/migrations/20261209120000_businesses_google_sheet_id.sql` by hand.
 
 ### Changed
